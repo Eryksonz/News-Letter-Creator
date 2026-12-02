@@ -1,0 +1,95 @@
+# feeds.yaml: sources for the daily news digest
+# tier: 1 = primary reporting or official source
+#       2 = trade press, or an aggregator query restricted to vetted outlets
+#       3 = aggregator gap-filler (score lower)
+# Verify every URL with the feed checker before relying on it.
+
+feeds:
+  # ---------- Markets and macro ----------
+  - {name: Financial Times, url: "https://www.ft.com/rss/home", category: markets, tier: 1}
+  - {name: Bloomberg Markets, url: "https://feeds.bloomberg.com/markets/news.rss", category: markets, tier: 1}
+  - {name: Bloomberg Economics, url: "https://feeds.bloomberg.com/economics/news.rss", category: macro, tier: 1}
+  - {name: WSJ Markets, url: "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", category: markets, tier: 1}
+  - {name: MarketWatch Top Stories, url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", category: markets, tier: 1}
+  - {name: CNBC Top News, url: "https://www.cnbc.com/id/100003114/device/rss/rss.html", category: markets, tier: 1}
+  - {name: BBC Business, url: "http://feeds.bbci.co.uk/news/business/rss.xml", category: global, tier: 1}
+  - {name: Federal Reserve Press Releases, url: "https://www.federalreserve.gov/feeds/press_monetary.xml", category: macro, tier: 1}
+  - {name: SEC Press Releases, url: "https://www.sec.gov/news/pressreleases.rss", category: regulatory, tier: 1}
+
+  # ---------- Energy: prices, trade press, deals ----------
+  - {name: CNBC Energy, url: "https://www.cnbc.com/id/19836768/device/rss/rss.html", category: energy, tier: 1}
+  - {name: EIA Today in Energy, url: "https://www.eia.gov/rss/todayinenergy.xml", category: energy, tier: 1}
+  - {name: Natural Gas Intelligence, url: "https://www.naturalgasintel.com/feed/", category: energy, tier: 2}
+  - {name: Hart Energy, url: "https://news.google.com/rss/search?q=site%3Ahartenergy.com+when%3A1d&hl=en-US&gl=US&ceid=US:en", category: energy, tier: 2}
+  - {name: Rigzone, url: "https://www.rigzone.com/news/rss/rigzone_latest.aspx", category: energy, tier: 2}
+  - {name: Utility Dive, url: "https://www.utilitydive.com/feeds/news/", category: power_utilities, tier: 2}
+  - {name: POWER Magazine, url: "https://www.powermag.com/feed/", category: power_utilities, tier: 2}
+
+  # ---------- Energy geopolitics and deals (Google News, vetted outlets only) ----------
+  - name: Iran Energy (vetted outlets)
+    url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)%20Iran%20(oil%20OR%20sanctions%20OR%20Hormuz)%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+    category: geopolitics
+    tier: 2
+  - name: Ukraine Energy (vetted outlets)
+    url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)%20Ukraine%20(energy%20OR%20gas%20OR%20refinery%20OR%20pipeline)%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+    category: geopolitics
+    tier: 2
+  - name: Energy M&A (vetted outlets)
+    url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)%20(oil%20OR%20gas%20OR%20midstream%20OR%20utility%20OR%20power)%20(acquisition%20OR%20merger%20OR%20%22definitive+agreement%22)%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+    category: energy_deals
+    tier: 2
+  - name: Press Release Wires, Signed Deals
+    url: "https://news.google.com/rss/search?q=(site%3Abusinesswire.com+OR+site%3Aprnewswire.com+OR+site%3Aglobenewswire.com)%20%22definitive+agreement%22%20(energy%20OR%20oil%20OR%20gas%20OR%20power%20OR%20AI%20OR%20%22data+center%22)%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+    category: deals
+    tier: 2
+
+  # ---------- AI and tech ----------
+  - {name: Bloomberg Technology, url: "https://feeds.bloomberg.com/technology/news.rss", category: ai_tech, tier: 1}
+  - {name: CNBC Technology, url: "https://www.cnbc.com/id/19854910/device/rss/rss.html", category: ai_tech, tier: 1}
+  - {name: TechCrunch, url: "https://techcrunch.com/feed/", category: ai_tech, tier: 2}
+  - {name: Ars Technica, url: "https://feeds.arstechnica.com/arstechnica/index", category: ai_tech, tier: 2}
+  - {name: MIT Technology Review, url: "https://www.technologyreview.com/feed/", category: ai_tech, tier: 2}
+  - {name: Data Center Dynamics, url: "https://www.datacenterdynamics.com/en/rss/", category: ai_infra, tier: 2}
+  - name: AI Deals (vetted outlets)
+    url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com+OR+site%3Acnbc.com)%20AI%20(acquisition%20OR%20acquires%20OR%20%22definitive+agreement%22%20OR%20%22funding+round%22)%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+    category: ai_deals
+    tier: 2
+
+  # ---------- Sports: Texans and Astros major moves only, plus team sales ----------
+  # The scoring step drops routine items (practice squad, waiver churn, minor-league deals).
+  - name: Texans Major Moves (vetted outlets)
+    url: "https://news.google.com/rss/search?q=%22Houston+Texans%22+when%3A7d&hl=en-US&gl=US&ceid=US:en"
+    category: sports_texans
+    tier: 2
+  - name: Astros Major Moves (vetted outlets)
+    url: "https://news.google.com/rss/search?q=%22Houston+Astros%22+when%3A7d&hl=en-US&gl=US&ceid=US:en"
+    category: sports_astros
+    tier: 2
+  - {name: MLB.com Astros News, url: "https://www.mlb.com/astros/feeds/news/rss.xml", category: sports_astros, tier: 1}
+
+  # Team sales and ownership deals
+  - name: Sports Team Sales (vetted outlets)
+    url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aespn.com+OR+site%3Awsj.com)%20(%22agrees+to+sell%22+OR+%22sale+of%22)%20(NFL%20OR%20NBA%20OR%20MLB%20OR%20NHL)%20team%20when%3A1d&hl=en-US&gl=US&ceid=US:en"
+    category: sports_deals
+    tier: 3
+
+# ---------- Market data (not RSS; read by the price-change step) ----------
+# Change window: prior regular-session close (4:00 PM ET) to today's open (9:30 AM ET)
+market_data:
+  provider: yfinance
+  assets:
+    - {name: S&P 500, ticker: "^GSPC", group: index}
+    - {name: Dow Jones, ticker: "^DJI", group: index}
+    - {name: Nasdaq Composite, ticker: "^IXIC", group: index}
+    - {name: WTI Crude, ticker: "CL=F", group: commodity, keywords: [WTI, crude, OPEC, inventories, Cushing, Iran, Ukraine, sanctions]}
+    - {name: Brent Crude, ticker: "BZ=F", group: commodity, keywords: [Brent, crude, OPEC, Iran, Ukraine, Hormuz, sanctions, shipping]}
+    - {name: Henry Hub Natural Gas, ticker: "NG=F", group: commodity, keywords: [natural gas, Henry Hub, storage, LNG, weather, production]}
+    - {name: Gold, ticker: "GC=F", group: commodity, keywords: [gold, Fed, dollar, yields, safe haven, central bank]}
+    - {name: Silver, ticker: "SI=F", group: commodity, keywords: [silver, industrial demand, dollar, yields, gold]}
+
+# ---------- Sports data (not RSS; read by the game-recap step) ----------
+# Unofficial ESPN public endpoints are fine for personal use; verify before relying on them.
+sports_data:
+  provider: espn_public_api
+  game_recaps:
+    - {team: Miami Heat, league: nba, espn_team_id: 14, include_only_if_game_prior_day: true}

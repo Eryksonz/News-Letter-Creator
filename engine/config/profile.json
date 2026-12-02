@@ -1,0 +1,126 @@
+{
+  "user": {
+    "name": "Reader",
+    "email": "reader@example.com",
+    "timezone": "America/Chicago"
+  },
+  "topics": [
+    {
+      "name": "Energy",
+      "weight": 0.2,
+      "focus": [
+        "M&A and signed transactions (oil and gas, power, midstream, utilities, infrastructure)",
+        "WTI, Brent and Henry Hub price moves and their drivers",
+        "Energy geopolitics, currently Iran and Ukraine (sanctions, supply, shipping, infrastructure)"
+      ]
+    },
+    {
+      "name": "Markets",
+      "weight": 0.6,
+      "focus": [
+        "What moved US markets today and why (indexes, rates, Fed, earnings, macro data)",
+        "Gold and silver moves and drivers"
+      ]
+    },
+    {
+      "name": "AI/Tech",
+      "weight": 0.2,
+      "focus": [
+        "Signed deals, acquisitions, and major funding rounds",
+        "Moves by major players (Nvidia, Microsoft, Alphabet, Meta, Amazon, OpenAI, Anthropic, etc.) and why",
+        "AI infrastructure: chips, data centers, power demand",
+        "Macro and long-term implications of AI, only when grounded in data or events"
+      ]
+    }
+  ],
+  "geography": {
+    "us": 0.7,
+    "global": 0.3
+  },
+  "ignore": [
+    "pop culture, celebrity and CEO personality stories",
+    "unsourced rumor, speculation, or opinion with no factual basis",
+    "product reviews, gadget news, consumer tech gossip",
+    "sports, except team sales and the Texans, Astros, and Heat items defined under 'sports'"
+  ],
+  "allow_exceptions": [
+    "Think pieces and analysis are fine if grounded in data or events within the topics above",
+    "Sports team sales and ownership deals"
+  ],
+  "format": {
+    "target_read_minutes": 5,
+    "sections": ["market_snapshot", "price_changes", "economic_events", "stories", "stock_of_the_day", "sports"],
+    "stories": {
+      "max": 5,
+      "per_story": "2-3 sentence neutral summary with drivers, then a 4-5 sentence analysis covering why it happened, significance, and knock-on effects"
+    },
+    "tone": "neutral summary, then clearly labeled analysis"
+  },
+  "stock_of_the_day": {
+    "title": "Stock of the Day",
+    "min_score": 7,
+    "sector_preference": ["AI/Tech", "Energy"],
+    "criteria": [
+      "single public company with a significant share-price move driven by earnings, guidance, M&A, buyback, regulatory action, or major leadership/product news",
+      "any industry is eligible; lean toward AI/Tech or Energy when competing movers are comparable"
+    ],
+    "other_movers_max": 3,
+    "if_nothing_qualifies": "omit the section entirely"
+  },
+  "economic_events": {
+    "title": "Economic Events",
+    "max": 4,
+    "min_score": 7,
+    "priority": [
+      "United States (primary): Fed meetings/decisions/minutes, CPI/PCE inflation, jobs/unemployment, GDP, retail sales, ISM/PMI",
+      "European Union / ECB: rate decisions, inflation, major policy shifts",
+      "Major global surprises: e.g., Bank of Japan rate hikes/policy shifts, or major tariffs, export controls, and sanctions impacting energy, AI/tech, or broad markets"
+    ],
+    "exclude": [
+      "minor regional surveys or second-tier indicators",
+      "routine commentary with no actual data release, central bank decision, or policy announcement",
+      "small-country macro items without global, energy, or AI impact"
+    ],
+    "if_nothing_qualifies": "omit the section entirely"
+  },
+  "price_change": {
+    "window": "prior regular-session close (4:00 PM ET) to current regular-session open (9:30 AM ET)",
+    "show": ["pct_change", "abs_change", "level_at_open"],
+    "sparkline": true,
+    "cause_note": {
+      "applies_to": ["WTI", "Brent", "Henry Hub", "gold", "silver"],
+      "length": "about 2 sentences",
+      "grounding": "only articles published inside the window",
+      "if_no_clear_cause": "say no clear catalyst was reported, then add a clearly labeled 'Potential reason' hypothesis (1-2 sentences) grounded in broader overnight market context",
+      "small_move_threshold_pct": 0.3,
+      "if_small_move": "one line saying little changed, no explanation"
+    }
+  },
+  "sports": {
+    "texans_astros": {
+      "include_only_if": [
+        "signing, extension, or trade of a significant player (starter or notable name)",
+        "head coach, coordinator, manager, or front office change"
+      ],
+      "exclude": [
+        "practice squad",
+        "waiver claims",
+        "minor-league deals",
+        "game recaps",
+        "routine injury updates"
+      ],
+      "min_score": 8,
+      "if_nothing_qualifies": "omit the section entirely"
+    },
+    "heat_recap": {
+      "include_only_if": "Miami Heat played a game the previous day (ET)",
+      "length": "short digest: final score and record, top performers from the box score, one or two sentences on how the game was decided, next game",
+      "if_no_game": "omit the section entirely"
+    },
+    "team_sales": "include ownership sales and deals"
+  },
+  "delivery": {
+    "time_et": "10:30",
+    "weekdays_only": true
+  }
+}

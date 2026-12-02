@@ -1,0 +1,130 @@
+export interface TopicPreference {
+  name: string;
+  weight: number; // 0..1, normalized to sum to 1.0
+  focus: string[];
+}
+
+export interface MiscTopicPreference {
+  name: string;
+  focus: string[];
+}
+
+export type SectionKey =
+  | "market_snapshot"
+  | "price_changes"
+  | "economic_events"
+  | "stories"
+  | "stock_of_the_day"
+  | "sports"
+  | "misc";
+
+export interface NewsletterProfile {
+  newsletter_title: string;
+  user: {
+    name: string;
+    email: string;
+    timezone: string;
+  };
+  topics: TopicPreference[];
+  geography: {
+    us: number;
+    global: number;
+  };
+  markets: {
+    indexes: string[]; // catalog ids e.g. sp500, dow, nasdaq, ftse100
+    commodities: string[]; // catalog ids e.g. wti, brent, natgas, gold, silver, copper, btc
+  };
+  ignore: string[];
+  allow_exceptions: string[];
+  format: {
+    target_read_minutes: number;
+    sections: SectionKey[];
+    stories: {
+      max: number;
+      per_story: string;
+    };
+    tone: string;
+  };
+  economic_events: {
+    title: string;
+    max: number;
+    min_score: number;
+    priority: string[];
+    exclude: string[];
+  };
+  stock_of_the_day: {
+    title: string;
+    min_score: number;
+    sector_preference: string[];
+    other_movers_max: number;
+  };
+  price_change: {
+    window: string;
+    sparkline: boolean;
+    cause_note: {
+      small_move_threshold_pct: number;
+    };
+  };
+  sports: {
+    teams: string[];
+    include_game_recaps: boolean;
+    include_team_sales: boolean;
+    min_score: number;
+  };
+  misc_topics: MiscTopicPreference[];
+  delivery: {
+    time_et: string;
+    weekdays_only: boolean;
+  };
+}
+
+export interface SubscriberRecord {
+  id: string;
+  email: string;
+  name: string;
+  newsletter_title: string;
+  profile_json: NewsletterProfile;
+  status: "active" | "paused" | "unsubscribed";
+  manage_token: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DigestRunRecord {
+  id: string;
+  subscriber_id: string;
+  status: string;
+  subject: string;
+  html_content: string | null;
+  word_count: number;
+  fact_check_passed: boolean;
+  resend_email_id: string | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "assistant" | "user";
+  content: string;
+  quickReplies?: string[];
+  timestamp: string;
+}
+
+export type InterviewStage =
+  | "topics"
+  | "weights_geo"
+  | "markets"
+  | "misc_sports"
+  | "delivery_contact"
+  | "ready";
+
+export interface ChatTurnResponse {
+  reply: string;
+  quickReplies: string[];
+  stage: InterviewStage;
+  readyToActivate: boolean;
+  profile: NewsletterProfile;
+  mode: "gemini" | "fallback";
+  modelUsed?: string;
+}

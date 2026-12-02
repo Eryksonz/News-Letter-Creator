@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+.venv/
+engine/.venv/
+__pycache__/
+*.pyc
+
+# Next.js
+.next/
+out/
+
+# Environment & secrets
+.env
+.env.local
+.env*.local
+engine/.env
+
+# Generated runtime data & local dev store
+data/
+engine/data/
+engine/output/
+*.log
+.DS_Store

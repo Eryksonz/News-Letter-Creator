@@ -1,0 +1,14 @@
+python-dotenv
+requests
+PyYAML
+yfinance
+pandas
+matplotlib
+pytz
+feedparser
+python-dateutil
+google-genai
+pydantic
+trafilatura
+googlenewsdecoder
+psycopg[binary]>=3.2

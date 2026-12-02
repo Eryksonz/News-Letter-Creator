@@ -1,0 +1,601 @@
+"""Stage 3 – Dynamic multi-user LLM scoring & profile-driven article selection.
+
+Generalized from newsletterv1 so ANY subscriber's custom topics, topic weights,
+domestic/global balance, sports teams, and misc/culture beats are scored dynamically.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import json
+import math
+import re
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from llm import LLMClient, get_digest_model, get_provider, get_scoring_model
+from story_history import (
+    content_tokens,
+    entity_tokens,
+    format_history_for_prompt,
+    is_duplicate_of_history,
+    load_recent_history,
+)
+from user_profile import DEFAULT_PROFILE_PATH, UserProfile, load_user
+
+ITEMS_PATH = PROJECT_ROOT / "data" / "fetched_items.json"
+OUT_PATH = PROJECT_ROOT / "data" / "scored_selection.json"
+
+
+# ---------------------------------------------------------------------------
+# Structured JSON schema (dynamic topic string for arbitrary subscriber beats)
+# ---------------------------------------------------------------------------
+
+class ScoredItem(BaseModel):
+    idx: int = Field(ge=1, description="Exact 1-based idx from the input batch")
+    topic: str = Field(
+        description="Exact topic label from the allowed TOPICS list, or one of: "
+        "'Economic_Event', 'Stock_Mover', 'Sports_Team_News', 'Sports_Team_Sales', 'Misc_Interest', 'Ignore'"
+    )
+    region: Literal["us", "global"]
+    score: int = Field(ge=0, le=10, description="Relevance/importance score 0-10 (0 for ignored/rumor items)")
+    ticker: Optional[str] = Field(
+        default=None,
+        description="Primary public stock ticker symbol ONLY if topic=='Stock_Mover'; otherwise null",
+    )
+    preferred_sector: bool = Field(
+        default=False,
+        description="True ONLY if topic=='Stock_Mover' AND the company matches one of the user's preferred sectors",
+    )
+    misc_category: Optional[str] = Field(
+        default=None,
+        description="If topic=='Misc_Interest', exact misc interest label (e.g. 'Music', 'Movies & TV'); else null",
+    )
+    reason: str = Field(description="Short 4-8 word factual reason")
+
+
+class ScoringBatchResponse(BaseModel):
+    items: List[ScoredItem]
+
+
+# ---------------------------------------------------------------------------
+# Prompt builder
+# ---------------------------------------------------------------------------
+
+def _build_system_prompt(user: UserProfile, recent_history: list[dict] | None = None) -> str:
+    topic_names = [t["name"] for t in user.topics]
+    topics_desc = "\n".join(
+        f"- \"{t['name']}\" (weight {int(round(t['weight'] * 100))}%): "
+        + ("; ".join(t.get("focus") or []) or f"Major news, deals, and developments in {t['name']}")
+        for t in user.topics
+    )
+    ignore_desc = "\n".join(f"- {x}" for x in user.ignore) or "- celebrity gossip, unsourced rumors, clickbait"
+    exceptions_desc = "\n".join(f"- {x}" for x in user.allow_exceptions) or "- Data-grounded analysis within the user's topics"
+
+    econ_cfg = user.economic_events
+    econ_prio = "\n".join(
+        f"  - {x}"
+        for x in (
+            econ_cfg.get("priority")
+            or [
+                "United States (primary): Fed meetings/decisions/minutes, CPI/PCE inflation, jobs/unemployment, GDP, retail sales, ISM/PMI",
+                "European Union / ECB / global central banks: rate decisions, inflation, major tariffs or sanctions",
+            ]
+        )
+    )
+    econ_exc = "; ".join(econ_cfg.get("exclude") or ["minor regional surveys", "routine commentary with no data release"])
+    econ_min = user.economic_events_min_score
+
+    sotd_cfg = user.stock_of_the_day
+    sotd_pref = ", ".join(sotd_cfg.get("sector_preference") or topic_names[:2] or ["Markets"])
+    sotd_min = user.stock_of_the_day_min_score
+
+    sports_teams = user.sports_teams
+    sports_block = ""
+    if sports_teams or user.include_team_sales:
+        teams_str = ", ".join(sports_teams) if sports_teams else "(none)"
+        sports_block = (
+            f"\nSPORTS RULES:\n"
+            f"- Followed teams: {teams_str}\n"
+            f"- For major moves involving the followed teams (topic=\"Sports_Team_News\"): score {user.sports_min_score}-10 ONLY for significant player signings/extensions/trades or head coach/manager/front-office changes. Score 0 for routine game previews, practice squad, waiver churn, or minor injuries.\n"
+        )
+        if user.include_team_sales:
+            sports_block += "- Sports team sales & ownership deals (topic=\"Sports_Team_Sales\"): score 1-10 based on materiality.\n"
+        sports_block += "- All other sports -> topic=\"Ignore\", score=0.\n"
+    else:
+        sports_block = "\nSPORTS RULES:\n- User did not opt into sports -> assign all sports articles topic=\"Ignore\", score=0.\n"
+
+    misc_block = ""
+    if user.misc_topics:
+        misc_lines = "\n".join(
+            f"  - \"{m['name']}\"" + (f": {'; '.join(m['focus'])}" if m.get("focus") else "")
+            for m in user.misc_topics
+        )
+        misc_block = (
+            "\nMISC / CULTURE INTERESTS (topic=\"Misc_Interest\"):\n"
+            "Use topic=\"Misc_Interest\" (and set `misc_category` to the exact interest name) ONLY for notable releases, awards, tours, box office, or industry moves in:\n"
+            f"{misc_lines}\n"
+            "- Score 7-10 for major releases/events; score 0 for trivial gossip.\n"
+        )
+
+    history_block = format_history_for_prompt(recent_history or [])
+    history_section = ""
+    if history_block:
+        history_section = (
+            "\n\nRECENTLY COVERED IN PRIOR ISSUES — DO NOT REPEAT:\n"
+            f"{history_block}\n"
+            "STRICT NON-REPETITION RULE: If an article covers the SAME underlying event, deal, earnings report, "
+            "or announcement listed above with NO major new development, assign topic=\"Ignore\" and score=0."
+        )
+
+    allowed_list = ", ".join([f'"{n}"' for n in topic_names] + [
+        '"Economic_Event"', '"Stock_Mover"', '"Sports_Team_News"', '"Sports_Team_Sales"', '"Misc_Interest"', '"Ignore"'
+    ])
+
+    return f"""You are scoring candidate news items for a personalized daily briefing for {user.name}.
+
+ALLOWED `topic` VALUES (use EXACT string):
+{allowed_list}
+
+USER'S MAIN TOPICS:
+{topics_desc}
+
+ECONOMIC EVENTS (topic="Economic_Event"):
+Use topic="Economic_Event" ONLY for concrete macro data releases, central-bank policy decisions/meetings, or major trade/sanctions/tariff announcements:
+- Priority (score {econ_min}-10 when concrete and material):
+{econ_prio}
+- Exclude (score <= 4 or topic="Ignore"): {econ_exc}.
+
+STOCK OF THE DAY / MAJOR SINGLE-STOCK MOVERS (topic="Stock_Mover"):
+Use topic="Stock_Mover" for a single public company whose share price moved significantly on earnings, guidance, buyback, M&A, regulatory ruling, or major product/leadership news (score {sotd_min}-10 when concrete):
+- Set `ticker` to its primary ticker symbol (e.g. "NVDA", "LLY", "LMT") if clearly known, else null.
+- Set `preferred_sector=true` if the company is in {sotd_pref}; otherwise false.
+- Do NOT use Stock_Mover for broad index wraps or private-only companies.
+
+SCORING RULES:
+- High scores (7-10) for concrete, factual events in the user's topics: signed deals, price moves with stated drivers, earnings, regulatory approvals, official actions, macro data releases.
+- Moderate scores (4-6) for relevant background or secondary developments.
+- Score 0 (with topic="Ignore") for anything outside the user's interests, on the ignore list, or unsourced rumors.
+
+IGNORE RULES (assign topic="Ignore" and score=0 unless covered by an exception):
+{ignore_desc}
+
+EXCEPTIONS:
+{exceptions_desc}
+{sports_block}{misc_block}
+SOURCE TIERS:
+- tier 1 = primary/official reporting (higher reliability; prefer in ties)
+- tier 2 = trade press / vetted Google News query
+- tier 3 = aggregator gap-filler (score slightly more conservatively){history_section}
+
+For EVERY item in the input batch, return its exact integer `idx`, `topic`, `region` ("us" or "global"), integer `score` (0-10), and a concise 4-8 word `reason`. Do not skip any item."""
+
+
+def _slim_item(idx: int, item: dict) -> dict:
+    return {
+        "idx": idx,
+        "title": item.get("title", ""),
+        "source": item.get("source", {}),
+        "category": item.get("category", ""),
+        "tier": item.get("tier", 3),
+        "time": item.get("published", ""),
+        "snippet": (item.get("snippet", "") or "")[:220],
+    }
+
+
+def _is_near_duplicate_story(cand: dict, existing_list: list[dict]) -> bool:
+    c_link = (cand.get("link") or "").split("?")[0].rstrip("/")
+    c_title_raw = (cand.get("title") or "").strip()
+    c_title = c_title_raw.lower()
+    c_toks = content_tokens(c_title_raw)
+    c_ents = entity_tokens(c_title_raw)
+    c_snip_toks = content_tokens(f"{c_title_raw} {cand.get('snippet', '')}")
+    c_feed = (cand.get("source") or {}).get("feed", "")
+    c_topic = cand.get("topic", "")
+    for ex in existing_list:
+        e_link = (ex.get("link") or "").split("?")[0].rstrip("/")
+        if c_link and c_link == e_link:
+            return True
+        e_title_raw = (ex.get("title") or "").strip()
+        e_title = e_title_raw.lower()
+        if difflib.SequenceMatcher(None, c_title, e_title).ratio() >= 0.62:
+            return True
+        e_toks = content_tokens(e_title_raw)
+        if c_toks and e_toks:
+            shared = c_toks & e_toks
+            overlap = len(shared) / min(len(c_toks), len(e_toks))
+            if overlap >= 0.45 and len(shared) >= 2:
+                return True
+            e_feed = (ex.get("source") or {}).get("feed", "")
+            if c_feed and c_feed == e_feed and len(shared) >= 2 and (overlap >= 0.35 or c_title[:12] == e_title[:12]):
+                return True
+            e_ents = entity_tokens(e_title_raw)
+            if c_topic and c_topic == ex.get("topic") and len(c_ents & e_ents) >= 2:
+                return True
+        e_snip_toks = content_tokens(f"{e_title_raw} {ex.get('snippet', '')}")
+        if c_snip_toks and e_snip_toks:
+            s_shared = c_snip_toks & e_snip_toks
+            s_overlap = len(s_shared) / min(len(c_snip_toks), len(e_snip_toks))
+            if s_overlap >= 0.50 and len(s_shared) >= 5:
+                return True
+    return False
+
+
+def _normalize_topic(raw_topic: str, main_topics_map: dict[str, str]) -> str:
+    t = (raw_topic or "").strip()
+    special = {
+        "economic_event": "Economic_Event",
+        "stock_mover": "Stock_Mover",
+        "sports_team_news": "Sports_Team_News",
+        "sports_texans_astros": "Sports_Team_News",
+        "sports_team_sales": "Sports_Team_Sales",
+        "misc_interest": "Misc_Interest",
+        "ignore": "Ignore",
+    }
+    if t.lower() in special:
+        return special[t.lower()]
+    if t.lower() in main_topics_map:
+        return main_topics_map[t.lower()]
+    return "Ignore"
+
+
+def select_articles(scored_records: list[dict], user: UserProfile) -> dict:
+    """Apply user's topic weights, geography split, story cap, economic events, stocks, sports, and misc rules."""
+    max_stories = user.max_stories
+    topic_weights = {t["name"]: float(t["weight"]) for t in user.topics}
+    geo_cfg = user.geography or {"us": 0.7, "global": 0.3}
+    global_ratio = float(geo_cfg.get("global", 0.3))
+    min_global = round(max_stories * global_ratio) if global_ratio > 0.05 else 0
+
+    econ_max = user.max_economic_events
+    econ_min = user.economic_events_min_score
+    sotd_min = user.stock_of_the_day_min_score
+    other_movers_max = user.other_movers_max
+    enabled_sections = set(user.enabled_sections)
+
+    # 1. Economic Events
+    selected_econ: list[dict] = []
+    econ_ids: set[str] = set()
+    if "economic_events" in enabled_sections:
+        econ_pool = [
+            r for r in scored_records
+            if r["topic"] == "Economic_Event" and r["score"] >= econ_min
+        ]
+        prefer_us = float(geo_cfg.get("us", 0.7)) >= 0.5
+        econ_pool.sort(
+            key=lambda r: (r["score"], (r["region"] == "us") if prefer_us else (r["region"] == "global"), -r["tier"], r["published"]),
+            reverse=True,
+        )
+        for ev in econ_pool:
+            if len(selected_econ) >= econ_max:
+                break
+            if _is_near_duplicate_story(ev, selected_econ):
+                continue
+            selected_econ.append(ev)
+            econ_ids.add(ev["id"])
+
+    # 2. Stock of the Day + Other Notable Movers
+    selected_movers: list[dict] = []
+    if "stock_of_the_day" in enabled_sections:
+        mover_pool = [
+            r for r in scored_records
+            if r["topic"] == "Stock_Mover" and r["score"] >= sotd_min
+        ]
+        mover_pool.sort(
+            key=lambda r: (
+                r["score"] + (0.5 if r.get("preferred_sector") else 0.0),
+                r["region"] == "us",
+                -r["tier"],
+                r["published"],
+            ),
+            reverse=True,
+        )
+        seen_tickers: set[str] = set()
+        for mv in mover_pool:
+            if len(selected_movers) >= 1 + other_movers_max:
+                break
+            tkr = (mv.get("ticker") or "").strip().upper()
+            if tkr and tkr in seen_tickers:
+                continue
+            if _is_near_duplicate_story(mv, selected_movers):
+                continue
+            selected_movers.append(mv)
+            if tkr:
+                seen_tickers.add(tkr)
+
+    featured_stock = selected_movers[0] if selected_movers else None
+    other_movers = selected_movers[1 : 1 + other_movers_max]
+    mover_ids = {m["id"] for m in selected_movers}
+    excluded_from_main = selected_econ + selected_movers
+
+    # 3. Main Stories by weighted topic quotas
+    main_topics = set(topic_weights.keys())
+    candidates = [
+        r for r in scored_records
+        if r["topic"] in main_topics
+        and r["score"] >= 5
+        and r["id"] not in econ_ids
+        and r["id"] not in mover_ids
+        and not _is_near_duplicate_story(r, excluded_from_main)
+    ]
+    candidates.sort(key=lambda r: (r["score"], -r["tier"], r["published"]), reverse=True)
+
+    quotas: dict[str, int] = {}
+    remainders = []
+    allocated = 0
+    for name, w in topic_weights.items():
+        exact = w * max_stories
+        q = int(math.floor(exact))
+        quotas[name] = q
+        allocated += q
+        remainders.append((exact - q, name))
+    for _, name in sorted(remainders, reverse=True):
+        if allocated >= max_stories:
+            break
+        quotas[name] += 1
+        allocated += 1
+
+    selected: list[dict] = []
+    used_ids: set[str] = set()
+    for topic_name, quota in quotas.items():
+        pool = [c for c in candidates if c["topic"] == topic_name and c["id"] not in used_ids]
+        added = 0
+        for c in pool:
+            if added >= quota:
+                break
+            if _is_near_duplicate_story(c, selected):
+                continue
+            selected.append(c)
+            used_ids.add(c["id"])
+            added += 1
+
+    if len(selected) < max_stories:
+        for c in candidates:
+            if c["id"] not in used_ids and not _is_near_duplicate_story(c, selected):
+                selected.append(c)
+                used_ids.add(c["id"])
+                if len(selected) >= max_stories:
+                    break
+
+    # Enforce requested US vs Global split
+    global_count = sum(1 for s in selected if s["region"] == "global")
+    if global_count < min_global and selected:
+        us_topics = {s["topic"] for s in selected if s["region"] == "us"}
+        global_pool = [c for c in candidates if c["region"] == "global" and c["id"] not in used_ids]
+        global_pool.sort(
+            key=lambda r: (r["topic"] in us_topics, r["score"], -r["tier"], r["published"]),
+            reverse=True,
+        )
+        for g in global_pool:
+            if global_count >= min_global:
+                break
+            if _is_near_duplicate_story(g, selected):
+                continue
+            topic_counts_sel = Counter(s["topic"] for s in selected)
+            same_topic_us = sorted(
+                [s for s in selected if s["region"] == "us" and s["topic"] == g["topic"]],
+                key=lambda r: (r["score"], -r["tier"]),
+            )
+            surplus_us = sorted(
+                [s for s in selected if s["region"] == "us" and topic_counts_sel[s["topic"]] > 1],
+                key=lambda r: (r["score"], -r["tier"]),
+            )
+            any_us = sorted(
+                [s for s in selected if s["region"] == "us"],
+                key=lambda r: (r["score"], -r["tier"]),
+            )
+            victim = (same_topic_us or surplus_us or any_us or [None])[0]
+            if victim is None:
+                break
+            selected.remove(victim)
+            used_ids.remove(victim["id"])
+            selected.append(g)
+            used_ids.add(g["id"])
+            global_count += 1
+
+    selected.sort(key=lambda r: (r["score"], -r["tier"], r["published"]), reverse=True)
+    final_main = selected[:max_stories]
+
+    # 4. Sports (any user-selected teams + optional team sales)
+    qualifying_sports: list[dict] = []
+    if "sports" in enabled_sections and user.sports_teams:
+        sp_pool = [
+            r for r in scored_records
+            if r["topic"] == "Sports_Team_News" and r["score"] >= user.sports_min_score
+        ]
+        sp_pool.sort(key=lambda r: (r["score"], -r["tier"]), reverse=True)
+        for sp in sp_pool:
+            if len(qualifying_sports) >= 3:
+                break
+            if not _is_near_duplicate_story(sp, qualifying_sports):
+                qualifying_sports.append(sp)
+
+    qualifying_sales: list[dict] = []
+    if "sports" in enabled_sections and user.include_team_sales:
+        sales_pool = [
+            r for r in scored_records
+            if r["topic"] == "Sports_Team_Sales" and r["score"] >= 7
+        ]
+        sales_pool.sort(key=lambda r: (r["score"], -r["tier"]), reverse=True)
+        for ts in sales_pool[:2]:
+            if not _is_near_duplicate_story(ts, qualifying_sales):
+                qualifying_sales.append(ts)
+
+    # 5. Misc / Culture items
+    qualifying_misc: list[dict] = []
+    if "misc" in enabled_sections and user.misc_topics:
+        misc_pool = [
+            r for r in scored_records
+            if r["topic"] == "Misc_Interest"
+            and r["score"] >= 7
+            and r["id"] not in used_ids
+        ]
+        misc_pool.sort(key=lambda r: (r["score"], -r["tier"], r["published"]), reverse=True)
+        for mc in misc_pool:
+            if len(qualifying_misc) >= 3:
+                break
+            if not _is_near_duplicate_story(mc, qualifying_misc + final_main):
+                qualifying_misc.append(mc)
+
+    us_cnt = sum(1 for s in final_main if s["region"] == "us")
+    gl_cnt = sum(1 for s in final_main if s["region"] == "global")
+
+    return {
+        "economic_events": selected_econ,
+        "econ_min_score": econ_min,
+        "stock_of_the_day": featured_stock,
+        "other_movers": other_movers,
+        "stock_min_score": sotd_min,
+        "main_stories": final_main,
+        "us_count": us_cnt,
+        "global_count": gl_cnt,
+        "sports_team_news": qualifying_sports,
+        "sports_texans_astros": qualifying_sports,  # backwards compat alias
+        "sports_team_sales": qualifying_sales,
+        "misc_items": qualifying_misc,
+        "topic_quotas": quotas,
+    }
+
+
+def _score_batch(
+    client: LLMClient,
+    batch: list[dict],
+    req_scoring: str,
+    sys_prompt: str,
+) -> tuple[dict[str, ScoredItem], str]:
+    slim_batch = [_slim_item(i + 1, item) for i, item in enumerate(batch)]
+    prompt = (
+        "Score every news item below and return a JSON object matching the schema:\n\n"
+        + json.dumps(slim_batch, ensure_ascii=False, indent=2)
+    )
+    resp, model_used = client.complete_json(
+        prompt=prompt,
+        schema=ScoringBatchResponse,
+        model=req_scoring,
+        system_instruction=sys_prompt,
+        thinking_level="LOW",
+    )
+    mapped: dict[str, ScoredItem] = {}
+    for s in resp.items:
+        if 1 <= s.idx <= len(batch):
+            real_id = batch[s.idx - 1]["id"]
+            mapped[real_id] = s
+    return mapped, model_used
+
+
+def score_for_user(
+    user: UserProfile,
+    items: list[dict],
+    *,
+    batch_size: int = 25,
+    pace_seconds: float = 4.5,
+    allow_lite_fallback: bool = True,
+) -> dict:
+    """In-process scoring entry point for multi-user runs."""
+    recent_history = load_recent_history(user.email)
+    filtered_items: list[dict] = []
+    skipped_repeats = 0
+    for itm in items:
+        is_dup, _ = is_duplicate_of_history(itm, recent_history)
+        if is_dup:
+            skipped_repeats += 1
+        else:
+            filtered_items.append(itm)
+
+    req_scoring = get_scoring_model()
+    num_batches = math.ceil(len(filtered_items) / batch_size) if filtered_items else 0
+    print(f"User profile       : {user.name} <{user.email}> ({user.newsletter_title})")
+    print(f"Prior history      : {len(recent_history)} recent items ({skipped_repeats} repeats skipped)")
+    print(f"Items to score     : {len(filtered_items)} across {num_batches} batch(es)")
+
+    client = LLMClient(allow_lite_fallback=allow_lite_fallback)
+    sys_prompt = _build_system_prompt(user, recent_history=recent_history)
+    item_by_id = {i["id"]: i for i in filtered_items}
+
+    scored_map: dict[str, ScoredItem] = {}
+    last_scoring_model = req_scoring
+    for b_idx in range(num_batches):
+        if b_idx > 0 and pace_seconds > 0:
+            time.sleep(pace_seconds)
+        batch = filtered_items[b_idx * batch_size : (b_idx + 1) * batch_size]
+        batch_mapped, last_scoring_model = _score_batch(client, batch, req_scoring, sys_prompt)
+        scored_map.update(batch_mapped)
+        print(f"  Batch {b_idx + 1}/{num_batches} ({last_scoring_model}): {len(batch_mapped)}/{len(batch)} scored")
+
+    main_topics_map = {t["name"].lower(): t["name"] for t in user.topics}
+    scored_records = []
+    for item_id, raw in item_by_id.items():
+        s = scored_map.get(item_id)
+        if not s:
+            continue
+        scored_records.append({
+            "id": item_id,
+            "title": raw.get("title", ""),
+            "link": raw.get("link", ""),
+            "source": raw.get("source", {}),
+            "category": raw.get("category", ""),
+            "tier": raw.get("tier", 3),
+            "published": raw.get("published", ""),
+            "snippet": raw.get("snippet", ""),
+            "topic": _normalize_topic(s.topic, main_topics_map),
+            "region": s.region,
+            "score": s.score,
+            "ticker": (s.ticker or "").strip().upper() or None,
+            "preferred_sector": bool(s.preferred_sector),
+            "misc_category": (s.misc_category or "").strip() or None,
+            "reason": s.reason,
+        })
+
+    selection = select_articles(scored_records, user)
+    print(
+        f"Selected           : {len(selection['main_stories'])} main stories, "
+        f"{len(selection['economic_events'])} econ events, "
+        f"SOTD={'yes' if selection['stock_of_the_day'] else 'no'}, "
+        f"{len(selection['sports_team_news'])} sports, {len(selection['misc_items'])} misc"
+    )
+    return {"scored": scored_records, "selection": selection}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Stage 3 batched scoring & selection")
+    parser.add_argument("--profile", type=str, default=str(DEFAULT_PROFILE_PATH))
+    parser.add_argument("--batch-size", type=int, default=25)
+    parser.add_argument("--pace-seconds", type=float, default=4.5)
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--output", type=str, default=str(OUT_PATH))
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--allow-lite-fallback", action="store_true", default=True)
+    parser.add_argument("--no-lite-fallback", dest="allow_lite_fallback", action="store_false")
+    args = parser.parse_args()
+
+    user = load_user(args.profile)
+    with open(ITEMS_PATH, "r", encoding="utf-8") as f:
+        items = json.load(f)
+    if args.limit:
+        items = items[: args.limit]
+
+    result = score_for_user(
+        user,
+        items,
+        batch_size=args.batch_size,
+        pace_seconds=args.pace_seconds,
+        allow_lite_fallback=args.allow_lite_fallback,
+    )
+    if not args.dry_run:
+        out_p = Path(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        print(f"Wrote {out_p}")
+
+
+if __name__ == "__main__":
+    main()
