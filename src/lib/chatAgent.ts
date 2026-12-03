@@ -3,11 +3,14 @@ import { MARKET_ASSETS, MISC_CATALOG, TOPIC_CATALOG, normalizeProfile } from "./
 import type { ChatMessage, ChatTurnResponse, InterviewStage, NewsletterProfile } from "./types";
 
 const CHAT_MODEL_CHAIN = [
-  process.env.CHAT_MODEL || "gemini-2.5-flash",
+  process.env.CHAT_MODEL || "gemini-4-hydrogen",
   "gemini-4-hydrogen",
   "gemini-3.8-flash",
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
+  "gemini-3.7-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
 ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
 
 export function getOpeningMessage(): ChatMessage {
@@ -306,7 +309,7 @@ export async function runChatTurn(
   const baseProfile = normalizeProfile(currentProfile);
 
   if (!apiKey) {
-    return runFallbackTurn(messages, baseProfile);
+    return { ...runFallbackTurn(messages, baseProfile), fallbackReason: "missing_key" };
   }
 
   const ai = new GoogleGenAI({ apiKey });
@@ -460,5 +463,5 @@ export async function runChatTurn(
   }
 
   console.error("All Gemini chat models failed, falling back:", lastErr);
-  return runFallbackTurn(messages, baseProfile);
+  return { ...runFallbackTurn(messages, baseProfile), fallbackReason: "api_error" };
 }

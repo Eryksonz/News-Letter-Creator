@@ -126,5 +126,6 @@ export interface ChatTurnResponse {
   readyToActivate: boolean;
   profile: NewsletterProfile;
   mode: "gemini" | "fallback";
+  fallbackReason?: "missing_key" | "api_error";
   modelUsed?: string;
 }

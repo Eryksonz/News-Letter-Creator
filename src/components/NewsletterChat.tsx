@@ -58,6 +58,7 @@ export function NewsletterChat() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [chatMode, setChatMode] = useState<"gemini" | "fallback" | null>(null);
+  const [fallbackReason, setFallbackReason] = useState<"missing_key" | "api_error" | null>(null);
 
   const [blueprintOpen, setBlueprintOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -158,6 +159,7 @@ export function NewsletterChat() {
         setStage(data.stage);
         setReadyToActivate(data.readyToActivate);
         setChatMode(data.mode);
+        setFallbackReason(data.fallbackReason || null);
       } catch (err) {
         setMessages((prev) => [
           ...prev,
@@ -299,8 +301,15 @@ export function NewsletterChat() {
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-6 pb-36 sm:px-6">
         {chatMode === "fallback" && (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-            <strong>Local Preview Mode:</strong> Add <code className="font-mono">GEMINI_API_KEY</code> to{" "}
-            <code className="font-mono">.env</code> for full Gemini conversational intelligence. Guided mode is active so you can test the full survey and repo builder right now.
+            {fallbackReason === "api_error" ? (
+              <>
+                <strong>Gemini temporarily busy:</strong> Using guided mode for this reply while Gemini recovers. Your next message will automatically retry Gemini.
+              </>
+            ) : (
+              <>
+                <strong>Local Preview Mode:</strong> Add <code className="font-mono">GEMINI_API_KEY</code> to your environment variables for full Gemini conversational intelligence. Guided mode is active so you can still complete the survey and create your repo.
+              </>
+            )}
           </div>
         )}
 
