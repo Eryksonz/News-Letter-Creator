@@ -4,6 +4,8 @@ import { getGitHubSession } from "@/lib/githubAuth";
 import { provisionGitHubRepo } from "@/lib/githubProvision";
 import type { NewsletterProfile } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   try {
     const session = await getGitHubSession();

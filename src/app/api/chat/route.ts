@@ -3,6 +3,8 @@ import { runChatTurn } from "@/lib/chatAgent";
 import { createDefaultProfile } from "@/lib/catalog";
 import type { ChatMessage, NewsletterProfile } from "@/lib/types";
 
+export const maxDuration = 30;
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {

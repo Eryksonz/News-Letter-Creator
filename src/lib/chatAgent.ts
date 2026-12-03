@@ -3,14 +3,14 @@ import { MARKET_ASSETS, MISC_CATALOG, TOPIC_CATALOG, normalizeProfile } from "./
 import type { ChatMessage, ChatTurnResponse, InterviewStage, NewsletterProfile } from "./types";
 
 const CHAT_MODEL_CHAIN = [
-  process.env.CHAT_MODEL || "gemini-4-hydrogen",
+  process.env.CHAT_MODEL || "gemini-3.5-flash-lite",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
   "gemini-4-hydrogen",
   "gemini-3.8-flash",
   "gemini-3.7-flash",
   "gemini-3.6-flash",
   "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
 ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
 
 export function getOpeningMessage(): ChatMessage {
