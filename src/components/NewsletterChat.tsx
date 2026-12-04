@@ -2,16 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  ArrowUp,
-  Eye,
-  FileText,
-  Loader2,
-  Newspaper,
-  Rocket,
-  RotateCcw,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { createDefaultProfile } from "@/lib/catalog";
 import type {
   ChatMessage,
@@ -20,24 +11,26 @@ import type {
   NewsletterProfile,
 } from "@/lib/types";
 import { BlueprintSheet } from "./BlueprintSheet";
+import { BrandCrest } from "./BrandCrest";
 import { DeployRepoCard } from "./DeployRepoCard";
 import { EmailPreviewModal } from "./EmailPreviewModal";
+import { SiteFooter } from "./SiteFooter";
 
 const DRAFT_STORAGE_KEY = "briefing_studio_chat_draft_v1";
 
-const STAGES: { key: InterviewStage; label: string }[] = [
-  { key: "topics", label: "Topics" },
-  { key: "weights_geo", label: "Weights & Region" },
-  { key: "markets", label: "Markets" },
-  { key: "misc_sports", label: "Sports & Culture" },
-  { key: "delivery_contact", label: "Email & Deploy" },
+const STAGES: { key: InterviewStage; num: string; label: string }[] = [
+  { key: "topics", num: "1", label: "Topics" },
+  { key: "weights_geo", num: "2", label: "Weights & Region" },
+  { key: "markets", num: "3", label: "Markets" },
+  { key: "misc_sports", num: "4", label: "Sports & Culture" },
+  { key: "delivery_contact", num: "5", label: "Email & Repo" },
 ];
 
 const INITIAL_MESSAGE: ChatMessage = {
   id: "welcome-1",
   role: "assistant",
   content:
-    "Welcome! I'm your personal newsletter editor. In a few quick questions, I'll design a crisp, fact-checked daily briefing tailored to your exact topics, weightings, markets, and interests—then generate your very own private GitHub repository that emails you automatically every morning.\n\nFirst up: outside of general financial markets, what sectors or topics do you want to follow? (For example: Energy, Tech/AI, Healthcare, Defense, Consumer, Financial Services/Fintech, Real Estate, Industrials, Geopolitics, Crypto, Climate—or anything custom.)",
+    "Five short questions to configure your daily briefing. Once finished, you can deploy it straight into a private GitHub repository under your account that emails you automatically.\n\nFirst: outside of general financial markets, which sectors or topics do you want to follow? (Energy, Tech/AI, Healthcare, Defense, Consumer, Financial Services/Fintech, Real Estate, Industrials, Geopolitics, Crypto, Climate—or anything custom.)",
   quickReplies: [
     "Markets, Tech/AI & Energy",
     "Markets, Healthcare & Fintech",
@@ -67,9 +60,10 @@ export function NewsletterChat() {
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const deployRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Restore saved chat & profile automatically after GitHub OAuth redirect (or page reload)
+  // Restore saved chat & profile automatically after GitHub OAuth redirect
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(DRAFT_STORAGE_KEY);
@@ -116,7 +110,7 @@ export function NewsletterChat() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, sending, readyToActivate]);
+  }, [messages, sending]);
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -145,7 +139,7 @@ export function NewsletterChat() {
         });
         const data = (await res.json()) as ChatTurnResponse & { error?: string };
         if (!res.ok || data.error) {
-          throw new Error(data.error || "Could not reach the AI editor.");
+          throw new Error(data.error || "Could not reach the editor.");
         }
 
         const assistantMsg: ChatMessage = {
@@ -167,7 +161,7 @@ export function NewsletterChat() {
           {
             id: `err-${Date.now()}`,
             role: "assistant",
-            content: `Sorry—I hit a quick snag (${err instanceof Error ? err.message : "network error"}). Please try sending that again.`,
+            content: `Connection error (${err instanceof Error ? err.message : "network issue"}). Please resend your last reply.`,
             timestamp: new Date().toISOString(),
           },
         ]);
@@ -197,11 +191,20 @@ export function NewsletterChat() {
     }
   }, [profile]);
 
+  const openDeployPanel = () => {
+    setReadyToActivate(true);
+    setTimeout(() => {
+      deployRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  };
+
   const handleReset = () => {
     setMessages([INITIAL_MESSAGE]);
     setProfile(createDefaultProfile());
     setStage("topics");
     setReadyToActivate(false);
+    setChatMode(null);
+    setFallbackReason(null);
     try {
       sessionStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
@@ -212,174 +215,171 @@ export function NewsletterChat() {
   const currentStageIdx =
     stage === "ready" ? STAGES.length : STAGES.findIndex((s) => s.key === stage);
   const lastMsg = messages[messages.length - 1];
+  const showDeploy = readyToActivate || stage === "ready" || Boolean(githubConnected);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-[#0b1120] dark:text-slate-100">
-      {/* Editorial Masthead */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-900 text-white shadow-xs dark:bg-blue-600">
-              <Newspaper className="h-4 w-4" />
-            </div>
-            <div>
-              <h1 className="font-editorial text-lg leading-tight font-bold tracking-tight text-slate-900 dark:text-white">
-                Briefing Studio
-              </h1>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Build &amp; Deploy Your Own GitHub Newsletter
-              </p>
-            </div>
+    <div className="flex min-h-screen flex-col bg-white text-[#0F172A]">
+      {/* Centered Branded Editorial Masthead */}
+      <header className="border-b border-[#E2E8F0] bg-white">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          <div className="pt-5 pb-3.5 text-center">
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="inline-flex flex-col items-center gap-1.5"
+              aria-label="Briefing Studio Home"
+            >
+              <BrandCrest width={52} height={38} />
+              <span className="font-serif text-3xl sm:text-[38px] font-bold leading-none uppercase tracking-[0.14em] pl-[0.14em] text-[#1E3A8A]">
+                BRIEFING STUDIO
+              </span>
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Centered Editorial Action Bar */}
+          <nav className="border-t border-[#DBEAFE] pt-2.5 pb-3 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-sm">
+            <span className="font-semibold text-[#1D4ED8] border-b-2 border-[#2563EB] pb-1">
+              Interview
+            </span>
             <button
               type="button"
               onClick={() => setBlueprintOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:text-blue-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500"
+              className="text-[#475569] hover:text-[#1D4ED8] border-b-2 border-transparent pb-1 transition-colors tabular-nums"
             >
-              <FileText className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-              <span className="hidden sm:inline">Blueprint</span>
-              <span className="rounded-full bg-blue-100 px-1.5 py-0.2 text-[10px] font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                {profile.topics.length}
-              </span>
+              Blueprint ({profile.topics.length})
             </button>
-
             <button
               type="button"
               onClick={openPreview}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:text-blue-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500"
+              className="text-[#475569] hover:text-[#1D4ED8] border-b-2 border-transparent pb-1 transition-colors"
             >
-              <Eye className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-              <span className="hidden sm:inline">Preview</span>
+              Email Preview
             </button>
-
             <button
               type="button"
-              onClick={() => {
-                setReadyToActivate(true);
-                setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
-              }}
-              className="flex items-center gap-1.5 rounded-lg bg-[#1e3a8a] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+              onClick={openDeployPanel}
+              className={`border-b-2 pb-1 transition-colors ${
+                showDeploy
+                  ? "font-semibold text-[#1E3A8A] border-[#1E3A8A]"
+                  : "text-[#475569] hover:text-[#1D4ED8] border-transparent"
+              }`}
             >
-              <Rocket className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Deploy</span>
+              Deploy to GitHub
             </button>
-
             <button
               type="button"
               onClick={handleReset}
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              title="Start over"
+              className="text-[#64748B] hover:text-[#0F172A] border-b-2 border-transparent pb-1 transition-colors"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              Start Over
             </button>
-          </div>
+          </nav>
         </div>
+      </header>
 
-        {/* Subtle Interview Progress Strip */}
-        <div className="border-t border-slate-100 bg-slate-50/80 dark:border-slate-800/80 dark:bg-slate-950/40">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2 sm:px-6">
+      {/* Numbered Step Rule */}
+      <div className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
+        <div className="mx-auto max-w-3xl px-4 py-2.5 sm:px-6">
+          <ol className="grid grid-cols-5 gap-2 text-center">
             {STAGES.map((s, idx) => {
               const done = idx < currentStageIdx;
               const active = idx === currentStageIdx;
               return (
-                <div key={s.key} className="flex flex-1 items-center gap-1.5">
-                  <span
-                    className={`h-1.5 flex-1 rounded-full transition-all ${
-                      done
-                        ? "bg-blue-700 dark:bg-blue-500"
-                        : active
-                        ? "bg-blue-400 dark:bg-blue-400/70"
-                        : "bg-slate-200 dark:bg-slate-800"
-                    }`}
-                  />
-                  <span
-                    className={`hidden text-[10px] font-semibold tracking-wide uppercase md:inline ${
-                      active || done
-                        ? "text-blue-900 dark:text-blue-300"
-                        : "text-slate-400 dark:text-slate-600"
-                    }`}
-                  >
-                    {s.label}
-                  </span>
-                </div>
+                <li
+                  key={s.key}
+                  className={`border-b-2 pb-1.5 text-xs transition-colors ${
+                    done
+                      ? "border-[#1E3A8A] text-[#1E3A8A] font-semibold"
+                      : active
+                      ? "border-[#2563EB] text-[#0F172A] font-semibold"
+                      : "border-[#E2E8F0] text-[#64748B]"
+                  }`}
+                >
+                  <span className="tabular-nums">{s.num}.</span>{" "}
+                  <span className="hidden sm:inline">{s.label}</span>
+                </li>
               );
             })}
-          </div>
+          </ol>
         </div>
-      </header>
+      </div>
 
-      {/* Main Conversational Stream */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-6 pb-36 sm:px-6">
+      {/* Main Editorial Desk Transcript */}
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-8 pb-36 sm:px-6">
         {chatMode === "fallback" && (
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="mb-6 rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-2.5 text-xs text-[#1E3A8A]">
             {fallbackReason === "api_error" ? (
               <>
-                <strong>Gemini temporarily busy:</strong> Using guided mode for this reply while Gemini recovers. Your next message will automatically retry Gemini.
+                <strong>Gemini temporarily busy:</strong> Guided mode handled this reply. Your next message will automatically retry Gemini.
               </>
             ) : (
               <>
-                <strong>Local Preview Mode:</strong> Add <code className="font-mono">GEMINI_API_KEY</code> to your environment variables for full Gemini conversational intelligence. Guided mode is active so you can still complete the survey and create your repo.
+                <strong>Guided Mode:</strong> Set <code className="font-mono">GEMINI_API_KEY</code> in your environment for full conversational editing. You can still finish the survey and generate your repository below.
               </>
             )}
           </div>
         )}
 
-        <div className="space-y-5">
+        <div className="divide-y divide-[#E2E8F0]">
           {messages.map((msg) => {
             const isUser = msg.role === "user";
             return (
               <div
                 key={msg.id}
-                className={`flex ${isUser ? "justify-end" : "justify-start"}`}
+                className={`py-5 first:pt-0 ${isUser ? "flex justify-end" : ""}`}
               >
-                <div
-                  className={`max-w-[88%] rounded-2xl px-4 py-3.5 text-[15px] leading-relaxed shadow-xs sm:max-w-[82%] ${
-                    isUser
-                      ? "rounded-br-sm bg-blue-900 text-white dark:bg-blue-600"
-                      : "rounded-bl-sm border border-slate-200/90 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
-                  }`}
-                >
-                  {!isUser && (
-                    <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-blue-800 uppercase dark:text-blue-400">
-                      <Sparkles className="h-3 w-3" />
-                      Briefing Editor
+                {isUser ? (
+                  <div className="max-w-[85%] rounded-sm bg-[#1E3A8A] px-4 py-3 text-white sm:max-w-[78%]">
+                    <div className="mb-1 text-[10px] font-bold tracking-[0.14em] uppercase text-[#BFDBFE]">
+                      You
                     </div>
-                  )}
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
-                </div>
+                    <div className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                      {msg.content}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="border-l-2 border-[#1E3A8A] pl-4">
+                    <div className="mb-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#1E3A8A]">
+                      Desk Editor
+                    </div>
+                    <div className="whitespace-pre-wrap text-[16px] leading-[1.68] text-[#0F172A]">
+                      {msg.content}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
 
           {sending && (
-            <div className="flex justify-start">
-              <div className="flex items-center gap-2 rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                <Loader2 className="h-4 w-4 animate-spin text-blue-700 dark:text-blue-400" />
-                Tailoring your briefing...
+            <div className="py-5">
+              <div className="flex items-center gap-2 border-l-2 border-[#CBD5E1] pl-4 text-sm text-[#64748B]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D4ED8]" />
+                Drafting follow-up...
               </div>
             </div>
           )}
+        </div>
 
-          {/* Quick-reply suggestion chips */}
-          {!sending && lastMsg?.role === "assistant" && lastMsg.quickReplies && lastMsg.quickReplies.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {lastMsg.quickReplies.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => sendMessage(chip)}
-                  className="rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-medium text-blue-900 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 dark:border-blue-800/70 dark:bg-slate-900 dark:text-blue-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/60"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-          )}
+        {/* Outlined Editorial Quick-Reply Options */}
+        {!sending && lastMsg?.role === "assistant" && lastMsg.quickReplies && lastMsg.quickReplies.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {lastMsg.quickReplies.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => sendMessage(chip)}
+                className="rounded-sm border border-[#CBD5E1] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:border-[#2563EB] hover:bg-[#EFF6FF]"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        )}
 
-          {/* GitHub Repository Provisioning Card */}
-          {(readyToActivate || stage === "ready" || Boolean(githubConnected)) && (
+        {/* GitHub Repository Provisioning Panel */}
+        {showDeploy && (
+          <div ref={deployRef} className="mt-8">
             <DeployRepoCard
               profile={profile}
               onUpdateEmail={(email) =>
@@ -392,14 +392,16 @@ export function NewsletterChat() {
               onBeforeOAuthRedirect={persistDraft}
               oauthError={githubError}
             />
-          )}
+          </div>
+        )}
 
-          <div ref={bottomRef} />
-        </div>
+        <div ref={bottomRef} />
       </main>
 
-      {/* Fixed Bottom Chat Composer */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+      <SiteFooter />
+
+      {/* Fixed Editorial Composer (Navy Blue Input + White Text) */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#DBEAFE] bg-white">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -418,16 +420,23 @@ export function NewsletterChat() {
                 sendMessage(input);
               }
             }}
-            placeholder="Tell your editor what you want in your newsletter..."
-            className="max-h-32 min-h-[46px] flex-1 resize-none rounded-xl border border-blue-700/60 bg-[#1e3a8a] px-3.5 py-2.5 text-sm text-white caret-white placeholder:text-blue-200/75 focus:border-blue-400 focus:bg-[#1e3a8a] focus:ring-2 focus:ring-blue-400/30 focus:outline-none"
+            placeholder="Write your reply here (topics, weights, markets, sports teams, or email)..."
+            className="max-h-32 min-h-[46px] flex-1 resize-none rounded-sm border border-[#1E3A8A] bg-[#1E3A8A] px-3.5 py-2.5 text-[15px] text-white caret-white placeholder:text-[#BFDBFE] focus:border-[#2563EB] focus:bg-[#1E3A8A] focus:outline-none"
           />
           <button
             type="submit"
             disabled={!input.trim() || sending}
-            className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl bg-blue-900 text-white shadow-xs transition hover:bg-blue-800 disabled:opacity-40 dark:bg-blue-600 dark:hover:bg-blue-500"
-            aria-label="Send message"
+            className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-sm border border-[#1E3A8A] bg-white px-4 text-sm font-semibold text-[#1E3A8A] transition-colors hover:bg-[#EFF6FF] hover:border-[#2563EB] disabled:opacity-40"
+            aria-label="Send reply"
           >
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
+            {sending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <>
+                <span>Send</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </>
+            )}
           </button>
         </form>
       </div>

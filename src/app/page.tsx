@@ -5,7 +5,7 @@ export default function HomePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-[#0b1120]">
+        <div className="flex min-h-screen items-center justify-center bg-white text-sm text-[#64748B]">
           Loading Briefing Studio...
         </div>
       }

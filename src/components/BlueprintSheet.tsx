@@ -1,8 +1,8 @@
 "use client";
 
+import { X } from "lucide-react";
 import { MARKET_ASSETS } from "@/lib/catalog";
 import type { NewsletterProfile } from "@/lib/types";
-import { Clock, Eye, Globe2, Mail, Sparkles, TrendingUp, Trophy, X } from "lucide-react";
 
 interface BlueprintSheetProps {
   open: boolean;
@@ -19,65 +19,63 @@ export function BlueprintSheet({
 }: BlueprintSheetProps) {
   if (!open) return null;
 
-  const indexNames = profile.markets.indexes
-    .map((id) => MARKET_ASSETS.find((a) => a.id === id)?.name || id);
-  const commodityNames = profile.markets.commodities
-    .map((id) => MARKET_ASSETS.find((a) => a.id === id)?.name || id);
+  const indexNames = profile.markets.indexes.map(
+    (id) => MARKET_ASSETS.find((a) => a.id === id)?.name || id
+  );
+  const commodityNames = profile.markets.commodities.map(
+    (id) => MARKET_ASSETS.find((a) => a.id === id)?.name || id
+  );
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-slate-950/50 backdrop-blur-xs"
+      className="fixed inset-0 z-40 flex justify-end bg-[#0F172A]/40"
       onClick={onClose}
     >
       <aside
-        className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        className="flex h-full w-full max-w-md flex-col border-l border-[#CBD5E1] bg-white"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
           <div>
-            <p className="text-[11px] font-bold tracking-widest text-blue-700 uppercase dark:text-blue-400">
-              Live Briefing Blueprint
+            <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[#1D4ED8]">
+              Configuration Blueprint
             </p>
-            <h2 className="font-editorial text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="font-serif text-xl font-bold text-[#0F172A] mt-0.5">
               {profile.newsletter_title || "Your Daily Briefing"}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="rounded-sm p-1.5 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            aria-label="Close blueprint"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm">
-          <div className="rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-200">
-            This blueprint updates automatically as you chat. Want to change a weight, add a sector, or drop a commodity? Just tell the editor in the chat.
-          </div>
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 text-sm">
+          <p className="border-l-2 border-[#2563EB] pl-3 text-xs leading-relaxed text-[#475569]">
+            Updates live as you answer. Ask the Desk Editor to adjust any weight, add a sector, or remove a commodity.
+          </p>
 
-          {/* Topic Weights */}
+          {/* Topic Weightings */}
           <section>
-            <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase">
-              <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+            <h3 className="mb-3 border-b border-[#E2E8F0] pb-1.5 text-[11px] font-bold tracking-[0.12em] uppercase text-[#1E3A8A]">
               Topic Weightings
             </h3>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {profile.topics.map((t) => {
                 const pct = Math.round(t.weight * 100);
                 return (
                   <div key={t.name}>
                     <div className="mb-1 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {t.name}
-                      </span>
-                      <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
-                        {pct}%
-                      </span>
+                      <span className="font-semibold text-[#0F172A]">{t.name}</span>
+                      <span className="font-semibold text-[#1D4ED8] tabular-nums">{pct}%</span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div className="h-1.5 w-full bg-[#E2E8F0]">
                       <div
-                        className="h-full rounded-full bg-blue-700 transition-all dark:bg-blue-500"
+                        className="h-full bg-[#1E3A8A] transition-all"
                         style={{ width: `${Math.min(100, pct)}%` }}
                       />
                     </div>
@@ -87,23 +85,22 @@ export function BlueprintSheet({
             </div>
           </section>
 
-          {/* Geography */}
-          <section className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase">
-              <Globe2 className="h-3.5 w-3.5 text-blue-600" />
+          {/* Domestic vs International */}
+          <section>
+            <h3 className="mb-2.5 border-b border-[#E2E8F0] pb-1.5 text-[11px] font-bold tracking-[0.12em] uppercase text-[#1E3A8A]">
               Domestic vs. International
             </h3>
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#0F172A] tabular-nums">
               <span>US: {Math.round(profile.geography.us * 100)}%</span>
               <span>Global: {Math.round(profile.geography.global * 100)}%</span>
             </div>
-            <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+            <div className="mt-1.5 flex h-1.5 bg-[#E2E8F0]">
               <div
-                className="bg-blue-900 dark:bg-blue-500"
+                className="bg-[#1E3A8A]"
                 style={{ width: `${Math.round(profile.geography.us * 100)}%` }}
               />
               <div
-                className="bg-sky-400 dark:bg-sky-300"
+                className="bg-[#60A5FA]"
                 style={{ width: `${Math.round(profile.geography.global * 100)}%` }}
               />
             </div>
@@ -111,15 +108,14 @@ export function BlueprintSheet({
 
           {/* Markets & Commodities */}
           <section>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase">
-              <TrendingUp className="h-3.5 w-3.5 text-blue-600" />
+            <h3 className="mb-2.5 border-b border-[#E2E8F0] pb-1.5 text-[11px] font-bold tracking-[0.12em] uppercase text-[#1E3A8A]">
               Tracked Markets &amp; Commodities
             </h3>
             <div className="flex flex-wrap gap-1.5">
               {indexNames.map((n) => (
                 <span
                   key={n}
-                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="rounded-sm border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-xs text-[#0F172A]"
                 >
                   {n}
                 </span>
@@ -127,22 +123,21 @@ export function BlueprintSheet({
               {commodityNames.map((n) => (
                 <span
                   key={n}
-                  className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300"
+                  className="rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-xs font-semibold text-[#1E3A8A]"
                 >
                   {n}
                 </span>
               ))}
               {indexNames.length === 0 && commodityNames.length === 0 && (
-                <span className="text-xs text-slate-400">None selected</span>
+                <span className="text-xs text-[#64748B]">None selected</span>
               )}
             </div>
           </section>
 
-          {/* Sports & Misc */}
+          {/* Sports & Culture */}
           <section>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase">
-              <Trophy className="h-3.5 w-3.5 text-blue-600" />
-              Sports &amp; Culture Corner
+            <h3 className="mb-2.5 border-b border-[#E2E8F0] pb-1.5 text-[11px] font-bold tracking-[0.12em] uppercase text-[#1E3A8A]">
+              Sports &amp; Culture
             </h3>
             {profile.sports.teams.length > 0 ||
             profile.sports.include_team_sales ||
@@ -151,62 +146,59 @@ export function BlueprintSheet({
                 {profile.sports.teams.map((t) => (
                   <span
                     key={t}
-                    className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    className="rounded-sm border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-0.5 text-xs text-[#0F172A]"
                   >
                     {t}
                   </span>
                 ))}
                 {profile.sports.include_team_sales && (
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  <span className="rounded-sm border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-0.5 text-xs text-[#0F172A]">
                     Sports Team Sales
                   </span>
                 )}
                 {profile.misc_topics.map((m) => (
                   <span
                     key={m.name}
-                    className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                    className="rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-xs text-[#1E3A8A]"
                   >
                     {m.name}
                   </span>
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-400">None added yet</p>
+              <p className="text-xs text-[#64748B]">None added</p>
             )}
           </section>
 
-          {/* Delivery & Recipient */}
-          <section className="space-y-1.5 rounded-xl border border-slate-200 p-3.5 text-xs dark:border-slate-800">
-            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-              <Clock className="h-3.5 w-3.5 text-slate-400" />
-              <span>
-                ~{profile.format.target_read_minutes} min read ({profile.format.stories.max} stories) ·{" "}
-                {profile.delivery.weekdays_only ? "US trading days" : "Daily"} at{" "}
-                {profile.delivery.time_et} ET
-              </span>
+          {/* Delivery */}
+          <section className="rounded-sm border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#475569] space-y-1 tabular-nums">
+            <div>
+              <strong className="text-[#0F172A]">Format:</strong> ~{profile.format.target_read_minutes} min read (
+              {profile.format.stories.max} stories)
             </div>
-            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-              <Mail className="h-3.5 w-3.5 text-slate-400" />
-              <span>
-                {profile.user.email
-                  ? `${profile.user.name || "Subscriber"} <${profile.user.email}>`
-                  : "Email not provided yet"}
-              </span>
+            <div>
+              <strong className="text-[#0F172A]">Schedule:</strong>{" "}
+              {profile.delivery.weekdays_only ? "US trading days" : "Daily"} at {profile.delivery.time_et} ET
+            </div>
+            <div>
+              <strong className="text-[#0F172A]">Recipient:</strong>{" "}
+              {profile.user.email
+                ? `${profile.user.name || "Subscriber"} <${profile.user.email}>`
+                : "Not provided yet"}
             </div>
           </section>
         </div>
 
-        <div className="border-t border-slate-200 p-4 dark:border-slate-800">
+        <div className="border-t border-[#E2E8F0] p-4">
           <button
             type="button"
             onClick={() => {
               onClose();
               onOpenPreview();
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+            className="w-full rounded-sm bg-[#1E3A8A] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
           >
-            <Eye className="h-4 w-4" />
-            Preview Tailored Email
+            Open Email Preview
           </button>
         </div>
       </aside>

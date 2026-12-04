@@ -2,17 +2,12 @@
 
 import { useEffect, useState } from "react";
 import {
-  CheckCircle2,
+  Check,
   Download,
   ExternalLink,
-  Eye,
   Github,
-  KeyRound,
   Loader2,
-  Lock,
   LogOut,
-  Rocket,
-  ShieldCheck,
 } from "lucide-react";
 import type { NewsletterProfile } from "@/lib/types";
 
@@ -121,7 +116,7 @@ export function DeployRepoCard({
     if (provisioning) return;
     const cleanEmail = effectiveProfile.user.email;
     if (!cleanEmail || !cleanEmail.includes("@")) {
-      setError("Please enter the email address where you want your daily newsletter delivered.");
+      setError("Enter the email address where you want your daily briefing delivered.");
       return;
     }
     setProvisioning(true);
@@ -145,7 +140,6 @@ export function DeployRepoCard({
         throw new Error(data.error || "Failed to create GitHub repository");
       }
       setResult(data as ProvisionResult);
-      // Clear keys from client memory right after provisioning
       setGeminiApiKey("");
       setResendApiKey("");
     } catch (err) {
@@ -182,33 +176,41 @@ export function DeployRepoCard({
     }
   };
 
+  const inputClass =
+    "w-full rounded-sm border border-[#1E3A8A] bg-[#1E3A8A] px-3 py-2 text-xs text-white caret-white placeholder:text-[#BFDBFE] focus:border-[#2563EB] focus:bg-[#1E3A8A] focus:outline-none";
+
   if (result) {
     return (
-      <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/30">
+      <section className="rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] p-6">
         <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <div className="flex-1 space-y-3">
+          <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm bg-[#1E3A8A] text-white">
+            <Check className="h-3.5 w-3.5" />
+          </span>
+          <div className="flex-1 space-y-4">
             <div>
-              <p className="text-[11px] font-bold tracking-widest text-emerald-700 uppercase dark:text-emerald-400">
-                Repository Live
+              <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[#1D4ED8]">
+                Repository Created
               </p>
-              <h3 className="font-editorial text-xl font-bold text-slate-900 dark:text-white">
-                {result.fullName} is ready!
+              <h3 className="font-serif text-2xl font-bold text-[#0F172A] mt-0.5">
+                {result.fullName}
               </h3>
-              <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#334155]">
                 {result.firstRunNote}
               </p>
             </div>
 
-            <div className="rounded-xl border border-emerald-200/80 bg-white/80 p-3 text-xs text-slate-700 dark:border-emerald-900/40 dark:bg-slate-900/70 dark:text-slate-300">
+            <div className="rounded-sm border border-[#DBEAFE] bg-white p-3.5 text-xs text-[#475569] space-y-1">
               <div>
-                <strong>Files committed:</strong> {result.filesCommitted} files on{" "}
-                <code className="font-mono">{result.defaultBranch}</code> (includes your{" "}
-                <code className="font-mono">config/profile.json</code>, tailored feeds, Python engine, and DST-proof daily GitHub Actions schedule)
+                <strong className="text-[#0F172A]">Committed:</strong>{" "}
+                <span className="tabular-nums">{result.filesCommitted}</span> files on{" "}
+                <code className="font-mono">{result.defaultBranch}</code> (includes{" "}
+                <code className="font-mono">config/profile.json</code>, feeds, Python engine, and daily GitHub Actions workflow)
               </div>
-              <div className="mt-1">
-                <strong>Encrypted Actions Secrets set:</strong>{" "}
-                {result.secretsSet.length > 0 ? result.secretsSet.join(", ") : "None (add them in Repo Settings → Secrets)"}
+              <div>
+                <strong className="text-[#0F172A]">Encrypted Secrets:</strong>{" "}
+                {result.secretsSet.length > 0
+                  ? result.secretsSet.join(", ")
+                  : "None (add them in Settings → Secrets → Actions)"}
               </div>
             </div>
 
@@ -217,362 +219,331 @@ export function DeployRepoCard({
                 href={result.actionsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+                className="inline-flex items-center gap-1.5 rounded-sm bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
               >
-                <Rocket className="h-3.5 w-3.5" />
-                Watch Live Run in Actions
+                <span>Open GitHub Actions</span>
                 <ExternalLink className="h-3 w-3" />
               </a>
               <a
                 href={result.repoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-sm border border-[#1E3A8A] bg-white px-4 py-2 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#EFF6FF]"
               >
                 <Github className="h-3.5 w-3.5" />
-                Open GitHub Repo
+                <span>View Repository</span>
                 <ExternalLink className="h-3 w-3" />
               </a>
             </div>
           </div>
         </div>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="mt-4 rounded-2xl border-2 border-blue-900/15 bg-white p-5 shadow-md dark:border-blue-500/30 dark:bg-slate-900">
-      {/* Header + Summary */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
+    <section className="rounded-sm border border-[#CBD5E1] bg-white p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#E2E8F0] pb-4">
         <div>
-          <p className="text-[11px] font-bold tracking-widest text-blue-700 uppercase dark:text-blue-400">
-            Ready to Create Your GitHub Newsletter
+          <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[#1D4ED8]">
+            Create Your GitHub Newsletter
           </p>
-          <h3 className="font-editorial text-xl font-bold text-slate-900 dark:text-white">
+          <h2 className="font-serif text-2xl font-bold text-[#0F172A] mt-0.5">
             {profile.newsletter_title || `${profile.user.name || "Your"}'s Daily Briefing`}
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Sending to <span className="font-semibold text-slate-700 dark:text-slate-200">{profile.user.email}</span> ·{" "}
+          </h2>
+          <p className="mt-1 text-xs text-[#64748B] tabular-nums">
             {profile.delivery.weekdays_only ? "US trading days" : "Daily"} at {profile.delivery.time_et} ET · ~
-            {profile.format.target_read_minutes} min read
+            {profile.format.target_read_minutes} min read · {Math.round(profile.geography.us * 100)}% US /{" "}
+            {Math.round(profile.geography.global * 100)}% Global
           </p>
         </div>
         <button
           type="button"
           onClick={onOpenPreview}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          className="rounded-sm border border-[#1E3A8A] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#EFF6FF]"
         >
-          <Eye className="h-3.5 w-3.5" />
-          Preview Email
+          Email Preview
         </button>
       </div>
 
-      {/* Compact Blueprint */}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-          <p className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
-            Topic Weights
+      {/* Compact Configuration Summary */}
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-sm border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+          <p className="mb-2 text-[11px] font-bold tracking-[0.1em] uppercase text-[#64748B]">
+            Topic Weightings
           </p>
           <div className="space-y-1 text-xs">
             {profile.topics.map((t) => (
               <div key={t.name} className="flex justify-between">
-                <span className="font-medium text-slate-800 dark:text-slate-200">{t.name}</span>
-                <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
+                <span className="font-semibold text-[#0F172A]">{t.name}</span>
+                <span className="font-semibold text-[#1D4ED8] tabular-nums">
                   {Math.round(t.weight * 100)}%
                 </span>
               </div>
             ))}
           </div>
         </div>
-        <div className="rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/60">
-          <p className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
-            Scope &amp; Extras
+        <div className="rounded-sm border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#475569] space-y-1">
+          <p className="mb-2 text-[11px] font-bold tracking-[0.1em] uppercase text-[#64748B]">
+            Tracked Markets &amp; Beats
           </p>
-          <p className="text-slate-700 dark:text-slate-300">
-            <strong>Geo:</strong> {Math.round(profile.geography.us * 100)}% US /{" "}
-            {Math.round(profile.geography.global * 100)}% Global
-          </p>
-          <p className="mt-1 text-slate-700 dark:text-slate-300">
-            <strong>Markets:</strong> {profile.markets.indexes.length} index(es),{" "}
+          <p className="tabular-nums">
+            <strong className="text-[#0F172A]">Markets:</strong> {profile.markets.indexes.length} index(es),{" "}
             {profile.markets.commodities.length} commodit{profile.markets.commodities.length === 1 ? "y" : "ies"}
           </p>
           {(profile.sports.teams.length > 0 || profile.misc_topics.length > 0) && (
-            <p className="mt-1 text-slate-700 dark:text-slate-300">
-              <strong>Corner:</strong>{" "}
+            <p>
+              <strong className="text-[#0F172A]">Sports &amp; Culture:</strong>{" "}
               {[...profile.sports.teams, ...profile.misc_topics.map((m) => m.name)].join(", ")}
             </p>
+          )}
+          {profile.sports.teams.length === 0 && profile.misc_topics.length === 0 && (
+            <p className="text-[#64748B]">Strictly markets and chosen sectors.</p>
           )}
         </div>
       </div>
 
       {oauthError && (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="mt-4 rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-xs text-[#1E3A8A]">
           {oauthError === "oauth_not_configured"
-            ? "GitHub OAuth isn't configured in .env yet (add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET). You can still download the complete ready-to-push repo ZIP right below!"
-            : `GitHub sign-in didn't complete (${oauthError}). Please try connecting again.`}
+            ? "GitHub OAuth is not configured in environment variables yet (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET). Use Download ZIP below to get your repository."
+            : `GitHub sign-in did not complete (${oauthError}). Try connecting again.`}
         </div>
       )}
 
-      {/* Step 1: GitHub Connection */}
-      <div className="mt-5 space-y-4">
-        <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-900 text-xs font-bold text-white dark:bg-blue-600">
-                1
-              </span>
-              <div>
-                <p className="text-sm font-bold text-slate-900 dark:text-white">
-                  Connect Your GitHub Account
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Creates a private repository in your own GitHub account to run daily for free.
-                </p>
-              </div>
-            </div>
-
-            {ghLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
-            ) : ghUser ? (
-              <div className="flex items-center gap-2.5 rounded-full border border-emerald-200 bg-emerald-50 py-1 pr-2.5 pl-1.5 dark:border-emerald-900/50 dark:bg-emerald-950/40">
-                {ghUser.avatarUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={ghUser.avatarUrl}
-                    alt={ghUser.login}
-                    className="h-6 w-6 rounded-full"
-                  />
-                )}
-                <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                  @{ghUser.login}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDisconnect}
-                  className="ml-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                  title="Disconnect GitHub"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <a
-                href="/api/auth/github"
-                onClick={onBeforeOAuthRedirect}
-                className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
-              >
-                <Github className="h-4 w-4" />
-                Sign in with GitHub
-              </a>
-            )}
-          </div>
-          {!ghLoading && !ghConfigured && !ghUser && (
-            <p className="mt-2.5 text-[11px] text-amber-700 dark:text-amber-300">
-              Note: Set <code className="font-mono">GITHUB_CLIENT_ID</code> and{" "}
-              <code className="font-mono">GITHUB_CLIENT_SECRET</code> in <code className="font-mono">.env</code> to enable 1-click OAuth repo creation, or use Download ZIP below.
+      {/* Step 1: Connect GitHub */}
+      <div className="mt-6 pt-5 border-t border-[#E2E8F0]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-serif text-lg font-semibold text-[#0F172A]">
+              1. Connect GitHub Account
+            </h3>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Creates a repository under your GitHub account with a daily Actions schedule.
             </p>
+          </div>
+
+          {ghLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin text-[#64748B]" />
+          ) : ghUser ? (
+            <div className="flex items-center gap-2 rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5">
+              {ghUser.avatarUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={ghUser.avatarUrl}
+                  alt={ghUser.login}
+                  className="h-5 w-5 rounded-sm"
+                />
+              )}
+              <span className="text-xs font-semibold text-[#1E3A8A]">@{ghUser.login}</span>
+              <button
+                type="button"
+                onClick={handleDisconnect}
+                className="ml-1 text-[#64748B] hover:text-[#0F172A]"
+                title="Disconnect GitHub"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <a
+              href="/api/auth/github"
+              onClick={onBeforeOAuthRedirect}
+              className="inline-flex items-center gap-2 rounded-sm bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+            >
+              <Github className="h-3.5 w-3.5" />
+              <span>Sign in with GitHub</span>
+            </a>
           )}
         </div>
+        {!ghLoading && !ghConfigured && !ghUser && (
+          <p className="mt-2 text-xs text-[#64748B]">
+            Add <code className="font-mono">GITHUB_CLIENT_ID</code> and{" "}
+            <code className="font-mono">GITHUB_CLIENT_SECRET</code> to enable 1-click creation, or download the ZIP below.
+          </p>
+        )}
+      </div>
 
-        {/* Step 2: Repo Settings & Free API Keys */}
-        <form onSubmit={handleProvision} className="space-y-4">
-          <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-            <div className="mb-3 flex items-center gap-2.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-900 text-xs font-bold text-white dark:bg-blue-600">
-                2
-              </span>
-              <div>
-                <p className="text-sm font-bold text-slate-900 dark:text-white">
-                  Repository &amp; Your Free API Keys
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Encrypted straight into your GitHub Actions Secrets via Libsodium—never saved on our server.
-                </p>
-              </div>
+      {/* Step 2: Repo Settings & API Keys */}
+      <form onSubmit={handleProvision} className="mt-6 pt-5 border-t border-[#E2E8F0] space-y-4">
+        <div>
+          <h3 className="font-serif text-lg font-semibold text-[#0F172A]">
+            2. Repository &amp; Free API Keys
+          </h3>
+          <p className="text-xs text-[#64748B] mt-0.5">
+            Keys are encrypted with GitHub&apos;s public key directly into your repository&apos;s Actions Secrets and discarded immediately.
+          </p>
+        </div>
+
+        <div className="space-y-3.5">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
+              Recipient Email Address
+            </label>
+            <input
+              type="email"
+              required
+              value={recipientEmail}
+              onChange={(e) => {
+                setRecipientEmail(e.target.value);
+                onUpdateEmail?.(e.target.value);
+              }}
+              placeholder="you@example.com"
+              className={inputClass}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
+                Repository Name
+              </label>
+              <input
+                type="text"
+                required
+                value={repoName}
+                onChange={(e) => setRepoName(e.target.value)}
+                placeholder="my-daily-briefing"
+                className={`${inputClass} font-mono`}
+              />
             </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Recipient Email Address
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={recipientEmail}
-                  onChange={(e) => {
-                    setRecipientEmail(e.target.value);
-                    onUpdateEmail?.(e.target.value);
-                  }}
-                  placeholder="you@example.com"
-                  className="w-full rounded-lg border border-blue-700/60 bg-[#1e3a8a] px-3 py-2 text-xs text-white caret-white placeholder:text-blue-200/70 focus:border-blue-400 focus:bg-[#1e3a8a] focus:ring-2 focus:ring-blue-400/30 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Repository Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={repoName}
-                    onChange={(e) => setRepoName(e.target.value)}
-                    placeholder="my-daily-briefing"
-                    className="w-full rounded-lg border border-blue-700/60 bg-[#1e3a8a] px-3 py-2 font-mono text-xs text-white caret-white placeholder:text-blue-200/70 focus:border-blue-400 focus:bg-[#1e3a8a] focus:ring-2 focus:ring-blue-400/30 focus:outline-none"
-                  />
-                </div>
-                <div className="flex items-end pb-2">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={isPrivate}
-                      onChange={(e) => setIsPrivate(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-blue-900"
-                    />
-                    <Lock className="h-3.5 w-3.5 text-slate-400" />
-                    Private repo
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    <KeyRound className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-                    Gemini API Key (Free)
-                  </label>
-                  <a
-                    href="https://aistudio.google.com/apikey"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
-                  >
-                    Get free key at AI Studio
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-                <input
-                  type="password"
-                  value={geminiApiKey}
-                  onChange={(e) => setGeminiApiKey(e.target.value)}
-                  placeholder="AIza..."
-                  autoComplete="off"
-                  className="w-full rounded-lg border border-blue-700/60 bg-[#1e3a8a] px-3 py-2 font-mono text-xs text-white caret-white placeholder:text-blue-200/70 focus:border-blue-400 focus:bg-[#1e3a8a] focus:ring-2 focus:ring-blue-400/30 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    <KeyRound className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-                    Resend API Key (Free)
-                  </label>
-                  <a
-                    href="https://resend.com/api-keys"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
-                  >
-                    Get free key at Resend
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-                <input
-                  type="password"
-                  value={resendApiKey}
-                  onChange={(e) => setResendApiKey(e.target.value)}
-                  placeholder="re_..."
-                  autoComplete="off"
-                  className="w-full rounded-lg border border-blue-700/60 bg-[#1e3a8a] px-3 py-2 font-mono text-xs text-white caret-white placeholder:text-blue-200/70 focus:border-blue-400 focus:bg-[#1e3a8a] focus:ring-2 focus:ring-blue-400/30 focus:outline-none"
-                />
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  Sign up for Resend with <strong>{profile.user.email}</strong> so{" "}
-                  <code className="font-mono">onboarding@resend.dev</code> delivers straight to your inbox with no domain needed.
-                </p>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced((v) => !v)}
-                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                >
-                  {showAdvanced ? "Hide" : "Optional:"} custom Resend &ldquo;From&rdquo; domain
-                </button>
-                {showAdvanced && (
-                  <input
-                    type="text"
-                    value={resendFrom}
-                    onChange={(e) => setResendFrom(e.target.value)}
-                    placeholder="Daily Briefing <briefing@yourdomain.com>"
-                    className="mt-1.5 w-full rounded-lg border border-blue-700/60 bg-[#1e3a8a] px-3 py-2 text-xs text-white caret-white placeholder:text-blue-200/70 focus:border-blue-400 focus:bg-[#1e3a8a] focus:ring-2 focus:ring-blue-400/30 focus:outline-none"
-                  />
-                )}
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+            <div className="flex items-end pb-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#334155]">
                 <input
                   type="checkbox"
-                  checked={triggerFirstRun}
-                  onChange={(e) => setTriggerFirstRun(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-900"
+                  checked={isPrivate}
+                  onChange={(e) => setIsPrivate(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#1D4ED8]"
                 />
-                Send my first live briefing immediately after creating the repo
+                <span>Private repository</span>
               </label>
             </div>
           </div>
 
-          {error && (
-            <div className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
-              {error}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="text-xs font-semibold text-[#0F172A]">
+                Gemini API Key (Free tier)
+              </label>
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-[#1D4ED8] hover:underline"
+              >
+                <span>Get key at AI Studio</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
             </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="submit"
-              disabled={!ghUser || provisioning}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-900 px-5 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500"
-            >
-              {provisioning ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating Repo &amp; Encrypting Secrets...
-                </>
-              ) : (
-                <>
-                  <Rocket className="h-4 w-4" />
-                  {ghUser
-                    ? `Create ${ghUser.login}/${repoName || "my-daily-briefing"}`
-                    : "Sign in with GitHub Above to Deploy"}
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadZip}
-              disabled={downloading}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              title="Download the complete standalone repository as a ZIP file"
-            >
-              {downloading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="h-3.5 w-3.5" />
-              )}
-              Download ZIP
-            </button>
+            <input
+              type="password"
+              value={geminiApiKey}
+              onChange={(e) => setGeminiApiKey(e.target.value)}
+              placeholder="AIza..."
+              autoComplete="off"
+              className={`${inputClass} font-mono`}
+            />
           </div>
 
-          <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            Your API keys are encrypted with GitHub&apos;s public key and discarded immediately after setup.
-          </p>
-        </form>
-      </div>
-    </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="text-xs font-semibold text-[#0F172A]">
+                Resend API Key (Free tier)
+              </label>
+              <a
+                href="https://resend.com/api-keys"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-[#1D4ED8] hover:underline"
+              >
+                <span>Get key at Resend</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+            <input
+              type="password"
+              value={resendApiKey}
+              onChange={(e) => setResendApiKey(e.target.value)}
+              placeholder="re_..."
+              autoComplete="off"
+              className={`${inputClass} font-mono`}
+            />
+            <p className="mt-1 text-xs text-[#64748B]">
+              Use the same email you signed up for Resend with ({effectiveProfile.user.email || "your email"}) so{" "}
+              <code className="font-mono">onboarding@resend.dev</code> delivers without a custom domain.
+            </p>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="text-xs text-[#64748B] hover:text-[#1D4ED8] underline-offset-2 hover:underline"
+            >
+              {showAdvanced ? "Hide custom From address" : "Optional: custom Resend From domain"}
+            </button>
+            {showAdvanced && (
+              <input
+                type="text"
+                value={resendFrom}
+                onChange={(e) => setResendFrom(e.target.value)}
+                placeholder="Daily Briefing <briefing@yourdomain.com>"
+                className={`${inputClass} mt-1.5`}
+              />
+            )}
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 pt-1 text-xs text-[#334155]">
+            <input
+              type="checkbox"
+              checked={triggerFirstRun}
+              onChange={(e) => setTriggerFirstRun(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#1D4ED8]"
+            />
+            <span>Run workflow immediately after creating the repository</span>
+          </label>
+        </div>
+
+        {error && (
+          <div className="rounded-sm border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
+            {error}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <button
+            type="submit"
+            disabled={!ghUser || provisioning}
+            className="flex flex-1 items-center justify-center gap-2 rounded-sm bg-[#1E3A8A] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {provisioning ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Creating Repository &amp; Encrypting Secrets...</span>
+              </>
+            ) : ghUser ? (
+              <span>Create {ghUser.login}/{repoName || "my-daily-briefing"}</span>
+            ) : (
+              <span>Sign in with GitHub Above to Create Repo</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadZip}
+            disabled={downloading}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-[#1E3A8A] bg-white px-4 py-2.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#EFF6FF]"
+          >
+            {downloading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            <span>Download ZIP</span>
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }

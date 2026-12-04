@@ -1,23 +1,10 @@
 import type { Metadata } from "next";
-import { Inter, Newsreader } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  variable: "--font-serif",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "Briefing Studio — Create Your Personalized Daily Newsletter",
+  title: "Briefing Studio | Personalized Daily Newsletter Generator",
   description:
-    "Chat with our AI editor to craft a bespoke, fact-checked daily markets, sector, and culture newsletter delivered straight to your inbox.",
+    "Configure a tailored daily markets, sector, and culture briefing and deploy it to your own private GitHub repository.",
 };
 
 export default function RootLayout({
@@ -26,8 +13,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${newsreader.variable}`}>
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="en">
+      <body className="min-h-screen bg-white text-[#0F172A] font-serif selection:bg-[#1D4ED8] selection:text-white">
+        {children}
+      </body>
     </html>
   );
 }
