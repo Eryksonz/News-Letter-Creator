@@ -445,14 +445,33 @@ export async function runChatTurn(
         profilePatch?: Record<string, unknown>;
       };
       const updatedProfile = applyPatch(baseProfile, parsed.profilePatch);
-      const hasEmail = Boolean(
-        updatedProfile.user.email && updatedProfile.user.email.includes("@")
+
+      // Deterministic safety net: if the user typed an email anywhere in chat and the model
+      // forgot to include profilePatch.user.email, extract it automatically.
+      if (!updatedProfile.user.email || !updatedProfile.user.email.includes("@")) {
+        const userTexts = [...messages].reverse().filter((m) => m.role === "user");
+        for (const m of userTexts) {
+          const emailMatch = m.content.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+          if (emailMatch) {
+            updatedProfile.user.email = emailMatch[0].toLowerCase();
+            break;
+          }
+        }
+      }
+
+      const replyMentionsLaunch =
+        /create your github newsletter|launch panel|sign in with github|ready to launch/i.test(
+          parsed.reply || ""
+        );
+      const isReady = Boolean(
+        parsed.readyToActivate || parsed.stage === "ready" || replyMentionsLaunch
       );
+
       return {
         reply: parsed.reply,
         quickReplies: Array.isArray(parsed.quickReplies) ? parsed.quickReplies.slice(0, 4) : [],
-        stage: parsed.stage || "topics",
-        readyToActivate: Boolean(parsed.readyToActivate && hasEmail),
+        stage: isReady ? "ready" : parsed.stage || "topics",
+        readyToActivate: isReady,
         profile: updatedProfile,
         mode: "gemini",
         modelUsed: model,

@@ -36,6 +36,7 @@ interface ProvisionResult {
 
 interface DeployRepoCardProps {
   profile: NewsletterProfile;
+  onUpdateEmail?: (email: string) => void;
   onOpenPreview: () => void;
   onBeforeOAuthRedirect: () => void;
   oauthError?: string | null;
@@ -52,6 +53,7 @@ function defaultRepoSlug(profile: NewsletterProfile): string {
 
 export function DeployRepoCard({
   profile,
+  onUpdateEmail,
   onOpenPreview,
   onBeforeOAuthRedirect,
   oauthError,
@@ -60,6 +62,7 @@ export function DeployRepoCard({
   const [ghConfigured, setGhConfigured] = useState(false);
   const [ghUser, setGhUser] = useState<GitHubUser | null>(null);
 
+  const [recipientEmail, setRecipientEmail] = useState(profile.user.email || "");
   const [repoName, setRepoName] = useState(() => defaultRepoSlug(profile));
   const [isPrivate, setIsPrivate] = useState(true);
   const [geminiApiKey, setGeminiApiKey] = useState("");
@@ -94,6 +97,20 @@ export function DeployRepoCard({
     };
   }, []);
 
+  useEffect(() => {
+    if (profile.user.email && !recipientEmail) {
+      setRecipientEmail(profile.user.email);
+    }
+  }, [profile.user.email, recipientEmail]);
+
+  const effectiveProfile: NewsletterProfile = {
+    ...profile,
+    user: {
+      ...profile.user,
+      email: recipientEmail.trim().toLowerCase() || profile.user.email,
+    },
+  };
+
   const handleDisconnect = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setGhUser(null);
@@ -102,6 +119,11 @@ export function DeployRepoCard({
   const handleProvision = async (e: React.FormEvent) => {
     e.preventDefault();
     if (provisioning) return;
+    const cleanEmail = effectiveProfile.user.email;
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setError("Please enter the email address where you want your daily newsletter delivered.");
+      return;
+    }
     setProvisioning(true);
     setError(null);
     try {
@@ -109,7 +131,7 @@ export function DeployRepoCard({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          profile,
+          profile: effectiveProfile,
           repoName,
           isPrivate,
           geminiApiKey,
@@ -141,7 +163,7 @@ export function DeployRepoCard({
       const res = await fetch("/api/github/download-zip", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile, repoName }),
+        body: JSON.stringify({ profile: effectiveProfile, repoName }),
       });
       if (!res.ok) throw new Error("Failed to build ZIP archive");
       const blob = await res.blob();
@@ -370,6 +392,23 @@ export function DeployRepoCard({
             </div>
 
             <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Recipient Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={recipientEmail}
+                  onChange={(e) => {
+                    setRecipientEmail(e.target.value);
+                    onUpdateEmail?.(e.target.value);
+                  }}
+                  placeholder="you@example.com"
+                  className="w-full rounded-lg border border-blue-700/60 bg-[#1e3a8a] px-3 py-2 text-xs text-white caret-white placeholder:text-blue-200/70 focus:border-blue-400 focus:bg-[#1e3a8a] focus:ring-2 focus:ring-blue-400/30 focus:outline-none"
+                />
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">

@@ -8,6 +8,7 @@ import {
   FileText,
   Loader2,
   Newspaper,
+  Rocket,
   RotateCcw,
   Sparkles,
 } from "lucide-react";
@@ -255,6 +256,18 @@ export function NewsletterChat() {
 
             <button
               type="button"
+              onClick={() => {
+                setReadyToActivate(true);
+                setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
+              }}
+              className="flex items-center gap-1.5 rounded-lg bg-[#1e3a8a] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+            >
+              <Rocket className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Deploy</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleReset}
               className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               title="Start over"
@@ -365,10 +378,16 @@ export function NewsletterChat() {
             </div>
           )}
 
-          {/* GitHub Repository Provisioning Card once the chatbot has collected email + preferences */}
-          {readyToActivate && (
+          {/* GitHub Repository Provisioning Card */}
+          {(readyToActivate || stage === "ready" || Boolean(githubConnected)) && (
             <DeployRepoCard
               profile={profile}
+              onUpdateEmail={(email) =>
+                setProfile((prev) => ({
+                  ...prev,
+                  user: { ...prev.user, email },
+                }))
+              }
               onOpenPreview={openPreview}
               onBeforeOAuthRedirect={persistDraft}
               oauthError={githubError}
