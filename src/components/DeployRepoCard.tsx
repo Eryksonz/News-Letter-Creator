@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Github,
   Loader2,
-  Lock,
   LogOut,
 } from "lucide-react";
 import type { NewsletterProfile } from "@/lib/types";
@@ -130,7 +129,7 @@ export function DeployRepoCard({
     if (provisioning) return;
     const cleanEmail = effectiveProfile.user.email;
     if (!cleanEmail || !cleanEmail.includes("@")) {
-      setError("Enter a valid delivery email address above before creating your repository.");
+      setError("Enter a valid email address above.");
       return;
     }
     setProvisioning(true);
@@ -151,7 +150,7 @@ export function DeployRepoCard({
       });
       const data = await res.json();
       if (!res.ok || data.error) {
-        throw new Error(data.error || "Failed to create GitHub repository");
+        throw new Error(data.error || "Failed to create repository");
       }
       setResult(data as ProvisionResult);
       setGeminiApiKey("");
@@ -173,7 +172,7 @@ export function DeployRepoCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profile: effectiveProfile, repoName }),
       });
-      if (!res.ok) throw new Error("Failed to build ZIP archive");
+      if (!res.ok) throw new Error("Failed to build ZIP");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -184,119 +183,87 @@ export function DeployRepoCard({
       a.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ZIP download failed");
+      setError(err instanceof Error ? err.message : "Download failed");
     } finally {
       setDownloading(false);
     }
   };
 
   const inputClass =
-    "h-10 w-full rounded-md border border-[#D4D4D4] bg-neutral-100/75 px-3 text-[16px] sm:text-sm text-[#111111] caret-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-[#FAFAFA] dark:focus:bg-neutral-900";
+    "h-11 w-full rounded-lg border border-[#D4D4D4] bg-neutral-100/75 px-3.5 text-[16px] sm:text-sm text-[#111111] caret-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-[#FAFAFA] dark:focus:bg-neutral-900";
 
   if (result) {
     return (
-      <section className="rounded-lg border border-[#111111] bg-white p-5 dark:border-[#FAFAFA] dark:bg-[#0F0F0F]">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#111111] text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0A]">
+      <div className="space-y-5 border-t border-[#EFEFEF] pt-6 dark:border-[#222222]">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#111111] text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0A]">
             <Check className="h-3.5 w-3.5" />
           </span>
-          <div className="min-w-0 flex-1 space-y-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] dark:text-[#A3A3A3]">
-                Briefing Live
-              </p>
-              <h3 className="mt-0.5 break-all font-serif text-xl font-bold text-[#111111] dark:text-[#FAFAFA]">
-                {result.fullName}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#404040] dark:text-[#D4D4D4]">
-                {result.firstRunNote}
-              </p>
-            </div>
-
-            <div className="space-y-1 rounded-md border border-[#E5E5E5] bg-white p-3.5 text-xs text-[#525252] dark:border-[#262626] dark:bg-[#0A0A0A] dark:text-[#A3A3A3] break-words">
-              <div>
-                <strong className="text-[#111111] dark:text-[#FAFAFA]">Repository:</strong>{" "}
-                <span className="tabular-nums">{result.filesCommitted}</span> files committed on{" "}
-                <code className="font-mono">{result.defaultBranch}</code>
-              </div>
-              <div>
-                <strong className="text-[#111111] dark:text-[#FAFAFA]">Encrypted Secrets:</strong>{" "}
-                {result.secretsSet.length > 0
-                  ? result.secretsSet.join(", ")
-                  : "None yet (add them in Settings → Secrets → Actions)"}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5 sm:flex-row">
-              <a
-                href={result.actionsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md bg-[#111111] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#262626] dark:bg-[#FAFAFA] dark:text-[#0A0A0A] dark:hover:bg-[#E5E5E5] sm:w-auto"
-              >
-                <span>Open GitHub Actions</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-              <a
-                href={result.repoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md border border-[#D4D4D4] bg-white px-4 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] hover:bg-[#FAFAFA] dark:border-[#404040] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] sm:w-auto"
-              >
-                <Github className="h-3.5 w-3.5" />
-                <span>View Repository</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            </div>
-          </div>
+          <h3 className="font-serif text-xl font-bold break-all text-[#111111] dark:text-[#FAFAFA]">
+            {result.fullName}
+          </h3>
         </div>
-      </section>
+        <p className="text-sm leading-relaxed text-[#525252] dark:text-[#A3A3A3]">
+          {result.firstRunNote}
+        </p>
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <a
+            href={result.actionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#111111] px-5 text-sm font-medium text-white transition-colors hover:bg-[#262626] dark:bg-[#FAFAFA] dark:text-[#0A0A0A] dark:hover:bg-[#E5E5E5]"
+          >
+            <span>Open GitHub Actions</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+          <a
+            href={result.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-[#D4D4D4] px-5 text-sm font-medium text-[#111111] transition-colors hover:border-[#111111] dark:border-[#333333] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
+          >
+            <Github className="h-4 w-4" />
+            <span>View Repo</span>
+          </a>
+        </div>
+      </div>
     );
   }
 
   return (
-    <section className="space-y-5 rounded-lg border border-[#E5E5E5] bg-white p-4 sm:p-6 dark:border-[#262626] dark:bg-[#0F0F0F]">
-      {/* Security & Architecture Note */}
-      <div className="flex items-start gap-2.5 border-b border-[#EFEFEF] pb-4 text-xs text-[#525252] dark:border-[#222222] dark:text-[#A3A3A3]">
-        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#111111] dark:text-[#FAFAFA]" />
-        <p className="leading-relaxed">
-          Your newsletter runs privately on <strong className="font-medium text-[#111111] dark:text-[#FAFAFA]">your own GitHub account</strong> at $0/month. API keys are sealed with GitHub&apos;s public key directly into your repo&apos;s Actions Secrets and never stored on our server.
-        </p>
-      </div>
-
+    <div className="space-y-6 border-t border-[#EFEFEF] pt-6 dark:border-[#222222]">
       {oauthError && (
-        <div className="rounded-md border border-[#D4D4D4] bg-[#F7F7F7] px-3.5 py-2.5 text-xs break-words text-[#262626] dark:border-[#404040] dark:bg-[#171717] dark:text-[#D4D4D4]">
+        <p className="text-xs break-words text-[#525252] dark:text-[#D4D4D4]">
           {oauthError === "oauth_not_configured" ? (
-            "GitHub OAuth is not configured on this environment yet. Use Download ZIP below to export your full repository."
+            "GitHub sign-in isn't configured on this environment yet. Use Download ZIP below."
           ) : (
             <>
-              GitHub sign-in did not complete (<strong>{oauthError}</strong>). Ensure your GitHub OAuth App callback URL matches{" "}
+              GitHub sign-in failed (<strong>{oauthError}</strong>). Check callback URL:{" "}
               <code className="font-mono break-all">
                 {typeof window !== "undefined"
                   ? `${window.location.origin}/api/auth/github/callback`
                   : "/api/auth/github/callback"}
               </code>
-              .
             </>
           )}
-        </div>
+        </p>
       )}
 
-      {/* Part 1: Connect GitHub */}
-      <div className="flex flex-col gap-3 border-b border-[#EFEFEF] pb-5 dark:border-[#222222] sm:flex-row sm:items-center sm:justify-between">
+      {/* Connect GitHub */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-[#111111] dark:text-[#FAFAFA]">
-            1. Connect GitHub
-          </h3>
-          <p className="mt-0.5 text-xs text-[#737373] dark:text-[#A3A3A3]">
-            Creates a private repository with the automated daily workflow.
+          <p className="text-sm font-medium text-[#111111] dark:text-[#FAFAFA]">
+            GitHub account
+          </p>
+          <p className="text-xs text-[#737373] dark:text-[#A3A3A3]">
+            Hosts your private automated newsletter at $0/mo.
           </p>
         </div>
 
         {ghLoading ? (
           <Loader2 className="h-4 w-4 animate-spin text-[#737373]" />
         ) : ghUser ? (
-          <div className="inline-flex items-center justify-between gap-2.5 rounded-md border border-[#E5E5E5] bg-white px-3 py-1.5 dark:border-[#2E2E2E] dark:bg-transparent sm:justify-start">
+          <div className="inline-flex items-center justify-between gap-2.5 rounded-full border border-[#E5E5E5] px-3.5 py-1.5 dark:border-[#2E2E2E] sm:justify-start">
             <div className="flex items-center gap-2">
               {ghUser.avatarUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -306,7 +273,7 @@ export function DeployRepoCard({
                   className="h-5 w-5 rounded-full grayscale"
                 />
               )}
-              <span className="text-xs font-semibold text-[#111111] dark:text-[#FAFAFA]">
+              <span className="text-xs font-medium text-[#111111] dark:text-[#FAFAFA]">
                 @{ghUser.login}
               </span>
             </div>
@@ -326,7 +293,7 @@ export function DeployRepoCard({
               onBeforeOAuthRedirect();
               window.location.assign("/api/auth/github");
             }}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#111111] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#262626] dark:bg-[#FAFAFA] dark:text-[#0A0A0A] dark:hover:bg-[#E5E5E5] sm:w-auto"
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 text-xs font-medium text-white transition-colors hover:bg-[#262626] dark:bg-[#FAFAFA] dark:text-[#0A0A0A] dark:hover:bg-[#E5E5E5] sm:w-auto"
           >
             <Github className="h-4 w-4" />
             <span>Sign in with GitHub</span>
@@ -336,86 +303,76 @@ export function DeployRepoCard({
 
       {!ghLoading && !ghConfigured && !ghUser && (
         <p className="text-xs text-[#737373] dark:text-[#A3A3A3]">
-          Add <code className="font-mono">GITHUB_CLIENT_ID</code> and{" "}
-          <code className="font-mono">GITHUB_CLIENT_SECRET</code> to enable 1-click creation, or use Download ZIP below.
+          Or use Download ZIP below to upload manually.
         </p>
       )}
 
-      {/* Part 2: Repo Settings & Free API Keys */}
+      {/* Repo & Keys Form — directly on canvas, zero nested boxes */}
       <form onSubmit={handleProvision} className="space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold text-[#111111] dark:text-[#FAFAFA]">
-            2. Repository &amp; Free API Keys
-          </h3>
-          <p className="mt-0.5 text-xs text-[#737373] dark:text-[#A3A3A3]">
-            Both Gemini and Resend offer generous free tiers—no credit card required.
-          </p>
+        {!hideEmailField && (
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#A3A3A3]">
+              Email
+            </label>
+            <input
+              type="email"
+              required
+              value={recipientEmail}
+              onChange={(e) => {
+                setEmailTouched(true);
+                setRecipientEmail(e.target.value);
+                onUpdateEmail?.(e.target.value);
+              }}
+              placeholder="you@example.com"
+              className={inputClass}
+            />
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#A3A3A3]">
+              Repository name
+            </label>
+            <input
+              type="text"
+              required
+              value={repoName}
+              onChange={(e) => {
+                setRepoNameTouched(true);
+                setRepoName(e.target.value);
+              }}
+              placeholder="my-daily-briefing"
+              className={`${inputClass} font-mono text-xs`}
+            />
+          </div>
+          <div className="flex items-center sm:items-end sm:pb-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#525252] dark:text-[#A3A3A3]">
+              <input
+                type="checkbox"
+                checked={isPrivate}
+                onChange={(e) => setIsPrivate(e.target.checked)}
+                className="h-4 w-4 rounded accent-[#111111] dark:accent-[#FAFAFA]"
+              />
+              <span>Private repo</span>
+            </label>
+          </div>
         </div>
 
-        <div className="space-y-3.5">
-          {!hideEmailField && (
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#111111] dark:text-[#E5E5E5]">
-                Recipient Email
-              </label>
-              <input
-                type="email"
-                required
-                value={recipientEmail}
-                onChange={(e) => {
-                  setEmailTouched(true);
-                  setRecipientEmail(e.target.value);
-                  onUpdateEmail?.(e.target.value);
-                }}
-                placeholder="you@example.com"
-                className={inputClass}
-              />
-            </div>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-medium text-[#111111] dark:text-[#E5E5E5]">
-                Repository Name
-              </label>
-              <input
-                type="text"
-                required
-                value={repoName}
-                onChange={(e) => {
-                  setRepoNameTouched(true);
-                  setRepoName(e.target.value);
-                }}
-                placeholder="my-daily-briefing"
-                className={`${inputClass} font-mono text-xs`}
-              />
-            </div>
-            <div className="flex items-center sm:items-end sm:pb-2.5">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#404040] dark:text-[#D4D4D4]">
-                <input
-                  type="checkbox"
-                  checked={isPrivate}
-                  onChange={(e) => setIsPrivate(e.target.checked)}
-                  className="h-4 w-4 rounded accent-[#111111] dark:accent-[#FAFAFA]"
-                />
-                <span>Private repo</span>
-              </label>
-            </div>
-          </div>
-
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <div>
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
-              <label className="text-xs font-medium text-[#111111] dark:text-[#E5E5E5]">
-                Gemini API Key
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-[#525252] dark:text-[#A3A3A3]">
+                Gemini key
               </label>
               <a
                 href="https://aistudio.google.com/apikey"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-[#525252] underline underline-offset-2 hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                className="inline-flex items-center gap-1 text-[11px] text-[#737373] underline underline-offset-2 hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
               >
-                <span>Get free key at Google AI Studio</span>
-                <ExternalLink className="h-3 w-3" />
+                <span>Get free</span>
+                <ExternalLink className="h-2.5 w-2.5" />
               </a>
             </div>
             <input
@@ -429,18 +386,18 @@ export function DeployRepoCard({
           </div>
 
           <div>
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
-              <label className="text-xs font-medium text-[#111111] dark:text-[#E5E5E5]">
-                Resend API Key
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-[#525252] dark:text-[#A3A3A3]">
+                Resend key
               </label>
               <a
                 href="https://resend.com/api-keys"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-[#525252] underline underline-offset-2 hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                className="inline-flex items-center gap-1 text-[11px] text-[#737373] underline underline-offset-2 hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
               >
-                <span>Get free key at Resend</span>
-                <ExternalLink className="h-3 w-3" />
+                <span>Get free</span>
+                <ExternalLink className="h-2.5 w-2.5" />
               </a>
             </div>
             <input
@@ -451,65 +408,70 @@ export function DeployRepoCard({
               autoComplete="off"
               className={`${inputClass} font-mono text-xs`}
             />
-            <p className="mt-1.5 text-[11px] leading-relaxed text-[#737373] dark:text-[#A3A3A3] break-words">
-              Sign up for Resend with the same email ({effectiveEmail || "your email"}) so{" "}
-              <code className="font-mono">onboarding@resend.dev</code> delivers without a custom domain.
-            </p>
           </div>
+        </div>
 
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowAdvanced((v) => !v)}
-              className="text-xs font-medium text-[#737373] underline-offset-2 hover:text-[#111111] hover:underline dark:text-[#A3A3A3] dark:hover:text-white"
-            >
-              {showAdvanced ? "Hide custom sender domain" : "Optional: custom Resend sender domain"}
-            </button>
-            {showAdvanced && (
-              <input
-                type="text"
-                value={resendFrom}
-                onChange={(e) => setResendFrom(e.target.value)}
-                placeholder="Daily Briefing <briefing@yourdomain.com>"
-                className={`${inputClass} mt-2`}
-              />
-            )}
-          </div>
+        <p className="text-[11px] text-[#737373] dark:text-[#A3A3A3]">
+          Encrypted directly into your GitHub Secrets and discarded. Sign up for Resend with{" "}
+          <span className="font-medium text-[#525252] dark:text-[#D4D4D4]">
+            {effectiveEmail || "your email"}
+          </span>{" "}
+          to send without a custom domain.
+        </p>
 
-          <label className="inline-flex cursor-pointer items-start gap-2 pt-0.5 text-xs text-[#404040] dark:text-[#D4D4D4] sm:items-center">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#525252] dark:text-[#A3A3A3]">
             <input
               type="checkbox"
               checked={triggerFirstRun}
               onChange={(e) => setTriggerFirstRun(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#111111] dark:accent-[#FAFAFA] sm:mt-0"
+              className="h-4 w-4 rounded accent-[#111111] dark:accent-[#FAFAFA]"
             />
-            <span>Send my first test briefing immediately after creating the repo</span>
+            <span>Send first briefing now</span>
           </label>
+
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="text-xs text-[#737373] underline-offset-2 hover:text-[#111111] hover:underline dark:text-[#A3A3A3] dark:hover:text-white"
+          >
+            {showAdvanced ? "Hide sender" : "Custom sender domain"}
+          </button>
         </div>
 
+        {showAdvanced && (
+          <input
+            type="text"
+            value={resendFrom}
+            onChange={(e) => setResendFrom(e.target.value)}
+            placeholder="Daily Briefing <briefing@yourdomain.com>"
+            className={inputClass}
+          />
+        )}
+
         {error && (
-          <div className="rounded-md border border-[#A3A3A3] bg-[#F5F5F5] px-3.5 py-2.5 text-xs break-words text-[#111111] dark:border-[#525252] dark:bg-[#1C1C1C] dark:text-[#FAFAFA]">
+          <p className="text-xs font-medium text-[#111111] dark:text-[#FAFAFA]">
             {error}
-          </div>
+          </p>
         )}
 
         <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:items-center">
           <button
             type="submit"
             disabled={!ghUser || provisioning}
-            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-md bg-[#111111] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#262626] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#FAFAFA] dark:text-[#0A0A0A] dark:hover:bg-[#E5E5E5]"
+            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 text-sm font-medium text-white transition-colors hover:bg-[#262626] disabled:cursor-not-allowed disabled:opacity-35 dark:bg-[#FAFAFA] dark:text-[#0A0A0A] dark:hover:bg-[#E5E5E5]"
           >
             {provisioning ? (
               <>
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                <span>Creating Repository &amp; Secrets...</span>
+                <span>Creating repo...</span>
               </>
             ) : ghUser ? (
               <span className="truncate">
                 Create {ghUser.login}/{repoName || "my-daily-briefing"}
               </span>
             ) : (
-              <span>Sign in with GitHub Above</span>
+              <span>Sign in with GitHub first</span>
             )}
           </button>
 
@@ -517,7 +479,7 @@ export function DeployRepoCard({
             type="button"
             onClick={handleDownloadZip}
             disabled={downloading}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md border border-[#D4D4D4] bg-white px-4 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] hover:bg-[#FAFAFA] dark:border-[#333333] dark:bg-[#141414] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-[#D4D4D4] px-4 text-xs font-medium text-[#525252] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#333333] dark:text-[#A3A3A3] dark:hover:border-[#FAFAFA] dark:hover:text-white"
           >
             {downloading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -528,6 +490,6 @@ export function DeployRepoCard({
           </button>
         </div>
       </form>
-    </section>
+    </div>
   );
 }
