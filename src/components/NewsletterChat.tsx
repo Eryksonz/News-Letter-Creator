@@ -429,7 +429,7 @@ export function NewsletterChat() {
                 }
               }}
               placeholder="Write your reply here (topics, weights, markets, custom beat, or email)..."
-              className="max-h-32 min-h-[46px] flex-1 resize-none rounded-sm border border-[#111111] bg-[#111111] px-3.5 py-2.5 text-[15px] text-white caret-white placeholder:text-[#A3A3A3] focus:border-[#525252] focus:bg-[#111111] focus:outline-none dark:border-[#404040] dark:bg-[#171717] dark:focus:border-[#FAFAFA] dark:focus:bg-[#171717]"
+              className="max-h-32 min-h-[46px] flex-1 resize-none rounded-sm border border-[#D4D4D4] bg-neutral-100/75 px-3.5 py-2.5 text-[15px] text-[#111111] caret-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-[#FAFAFA] dark:focus:bg-neutral-900"
             />
             <button
               type="submit"
