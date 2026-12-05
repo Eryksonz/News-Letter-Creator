@@ -132,7 +132,7 @@ export function CustomTopicDesk({
           {customMainTopics.map((topic) => (
             <span
               key={`main-${topic.name}`}
-              className="inline-flex items-center gap-2 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-medium text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0A]"
+              className="inline-flex items-center gap-2 rounded-full border border-[#D4D4D4] bg-[#E5E5E5] px-3.5 py-1.5 text-xs font-medium text-[#111111] dark:border-[#D4D4D4] dark:bg-[#D4D4D4] dark:text-[#111111]"
             >
               <span>
                 {topic.name} · {Math.round(topic.weight * 100)}%
@@ -150,7 +150,7 @@ export function CustomTopicDesk({
           {customCornerTopics.map((misc) => (
             <span
               key={`corner-${misc.name}`}
-              className="inline-flex items-center gap-2 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-medium text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0A]"
+              className="inline-flex items-center gap-2 rounded-full border border-[#D4D4D4] bg-[#E5E5E5] px-3.5 py-1.5 text-xs font-medium text-[#111111] dark:border-[#D4D4D4] dark:bg-[#D4D4D4] dark:text-[#111111]"
             >
               <span>{misc.name}</span>
               <button

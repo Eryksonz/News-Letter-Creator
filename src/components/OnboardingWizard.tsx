@@ -309,7 +309,7 @@ export function OnboardingWizard() {
   const pillClass = (active: boolean) =>
     `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
       active
-        ? "border-[#111111] bg-[#111111] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#0A0A0A]"
+        ? "border-[#D4D4D4] bg-[#E5E5E5] text-[#111111] dark:border-[#D4D4D4] dark:bg-[#D4D4D4] dark:text-[#111111]"
         : "border-[#E5E5E5] bg-white text-[#404040] hover:border-[#A3A3A3] hover:text-[#111111] dark:border-[#262626] dark:bg-transparent dark:text-[#D4D4D4] dark:hover:border-[#525252] dark:hover:text-white"
     }`;
 
@@ -363,7 +363,7 @@ export function OnboardingWizard() {
                   <span
                     className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors ${
                       isActive
-                        ? "bg-[#E5E5E5] text-[#111111] dark:bg-[#333333] dark:text-[#FAFAFA]"
+                        ? "bg-[#E5E5E5] text-[#111111] dark:bg-[#D4D4D4] dark:text-[#111111]"
                         : isDone
                         ? "border border-[#D4D4D4] text-[#525252] dark:border-[#404040] dark:text-[#A3A3A3]"
                         : "text-[#A3A3A3] dark:text-[#525252]"
@@ -656,7 +656,7 @@ export function OnboardingWizard() {
                     {profile.sports.teams.map((team) => (
                       <span
                         key={team}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-medium text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0A]"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#D4D4D4] bg-[#E5E5E5] px-3.5 py-1.5 text-xs font-medium text-[#111111] dark:border-[#D4D4D4] dark:bg-[#D4D4D4] dark:text-[#111111]"
                       >
                         <span>{team}</span>
                         <button
@@ -773,7 +773,7 @@ export function OnboardingWizard() {
                         }
                         className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                           active
-                            ? "border-[#111111] bg-[#111111] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#0A0A0A]"
+                            ? "border-[#D4D4D4] bg-[#E5E5E5] text-[#111111] dark:border-[#D4D4D4] dark:bg-[#D4D4D4] dark:text-[#111111]"
                             : "border-[#E5E5E5] text-[#525252] hover:border-[#A3A3A3] dark:border-[#262626] dark:text-[#A3A3A3]"
                         }`}
                       >
