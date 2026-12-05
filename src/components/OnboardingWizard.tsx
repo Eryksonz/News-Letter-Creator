@@ -855,7 +855,7 @@ export function OnboardingWizard() {
                 <button
                   type="button"
                   onClick={() => goToStep(step + 1)}
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#111111] px-6 text-sm font-medium text-white transition-colors hover:bg-[#262626] dark:bg-[#FAFAFA] dark:text-[#0A0A0A] dark:hover:bg-[#E5E5E5]"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#111111] bg-white px-6 text-sm font-medium text-[#111111] transition-colors hover:bg-[#111111] hover:text-white active:bg-[#111111] active:text-white dark:border-white dark:bg-[#0A0A0A] dark:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A] dark:active:bg-white dark:active:text-[#0A0A0A]"
                 >
                   <span>Continue</span>
                   <ArrowRight className="h-4 w-4" />
