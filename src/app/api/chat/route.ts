@@ -10,11 +10,12 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       messages?: ChatMessage[];
       profile?: NewsletterProfile;
+      focusMode?: "custom_topic";
     };
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const profile = body.profile || createDefaultProfile();
 
-    const result = await runChatTurn(messages, profile);
+    const result = await runChatTurn(messages, profile, body.focusMode);
     return NextResponse.json(result);
   } catch (err) {
     console.error("/api/chat error:", err);

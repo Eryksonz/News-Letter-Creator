@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Briefing Studio | Personalized Daily Newsletter Generator",
+  title: "Briefing Studio — Personalized Daily Newsletter",
   description:
-    "Configure a tailored daily markets, sector, and culture briefing and deploy it to your own private GitHub repository.",
+    "Configure a fact-checked daily markets, sector, and culture briefing and deploy it privately to your own GitHub account.",
 };
 
 const THEME_INIT_SCRIPT = `
@@ -30,7 +30,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-white text-[#111111] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] font-serif selection:bg-[#111111] selection:text-white dark:selection:bg-[#FAFAFA] dark:selection:text-[#0A0A0A] transition-colors">
+      <body className="min-h-screen bg-white text-[#111111] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] font-sans antialiased selection:bg-[#111111] selection:text-white dark:selection:bg-[#FAFAFA] dark:selection:text-[#0A0A0A] transition-colors">
         {children}
       </body>
     </html>

@@ -337,15 +337,114 @@ function runFallbackTurn(
   };
 }
 
-export async function runChatTurn(
+function buildCustomTopicSystemInstruction(currentProfile: NewsletterProfile): string {
+  return `You are a concise, authoritative managing editor at a financial & industry publication (FT / WSJ tone — zero chatbot fluff, zero exclamation-mark hype).
+
+CONTEXT:
+The reader has ALREADY configured their core topics, weights, markets, sports/culture, and general preferences via an onboarding wizard. They are now on the optional "Add a Custom Topic" step to add an unlisted topic that wasn't in our standard catalog.
+
+YOUR ONLY JOB:
+Scope any custom or unlisted topic the reader proposes until you are confident the newsletter will keep a high journalistic bar (factual, concrete, zero gossip/rumor filler).
+
+HIGH-QUALITY PROBING RULES (CRITICAL):
+1. Do NOT ask about standard catalog topics, general market indexes, sports teams, delivery times, or email address — those are handled in the other steps of the onboarding flow.
+2. When the reader proposes a custom topic (especially if it's brief or broad like "real estate", "shipping", "watches", or "Texas sports"), DO NOT immediately lock it in on turn 1 unless they ALREADY provided all three of:
+   (a) specific concrete events/signals that qualify (e.g., signed deals, pricing/rate shifts, filings, earnings, major launches),
+   (b) what fluff/rumors/noise to explicitly exclude, AND
+   (c) key entities, regions, companies, or placement (main weighted beat vs. compact corner beat omitted on quiet days).
+3. Ask 1–2 crisp, specific editorial follow-up questions to fill whatever is missing. Keep your reply under 4 sentences and provide 2–3 helpful \`quickReplies\` buttons tailored to their topic.
+4. While still gathering details, set \`stage: "custom_topic"\` and \`readyToActivate: false\`.
+5. Once you have concrete \`focus\` bullets (2–3 specific journalistic criteria), 3–6 crisp \`search_terms\` (entities, benchmarks, or keywords for RSS/news sourcing), and any exclusions added to \`ignore\`, update \`profilePatch\`:
+   - If it's a main weighted beat, return the FULL \`topics\` array including all existing topics plus the new custom topic (rebalancing decimal weights to sum to 1.0, e.g., giving the custom topic 0.15–0.25 and scaling existing topics proportionally).
+   - If it's a compact high-bar corner item (skipped on quiet days), return the FULL \`misc_topics\` array including existing items plus the new custom topic object \`{ name, focus, search_terms }\`.
+   - Append any topic-specific exclusions to the full \`ignore\` array.
+   - Set \`stage: "ready"\` and \`readyToActivate: true\` to signal that this custom topic has been locked into their briefing! Confirm in 2 crisp sentences what was added (topic name, signals, search terms) and let them know they can add another custom topic or continue to Delivery.
+
+CURRENT DRAFT PROFILE JSON:
+${JSON.stringify(currentProfile, null, 2)}`;
+}
+
+function runCustomTopicFallback(
   messages: ChatMessage[],
   currentProfile: NewsletterProfile
+): ChatTurnResponse {
+  const userMsgs = messages.filter((m) => m.role === "user");
+  const lastUser = userMsgs[userMsgs.length - 1]?.content?.trim() || "";
+  const firstTopic = userMsgs[0]?.content?.trim() || lastUser;
+  const next = structuredClone(currentProfile);
+
+  if (userMsgs.length <= 1) {
+    const label = firstTopic.slice(0, 60) || "this topic";
+    return {
+      reply: `To keep coverage of "${label}" sharp and noise-free, two quick details: what concrete events or data points should qualify (deals, pricing shifts, filings, launches) versus what should be excluded? And should it be a weighted main section or a compact corner item that only appears on notable days?`,
+      quickReplies: [
+        "Main section · concrete deals, pricing & official news only (skip rumors)",
+        "Corner beat · only major announcements or milestones (skip routine chatter)",
+      ],
+      stage: "custom_topic",
+      readyToActivate: false,
+      profile: normalizeProfile(next),
+      mode: "fallback",
+    };
+  }
+
+  const low = lastUser.toLowerCase();
+  const isCorner = low.includes("corner") || low.includes("compact") || low.includes("quiet");
+  const cleanName = firstTopic
+    .replace(/^(add|track|cover|follow|i want|include)\s+/i, "")
+    .replace(/[.?!]+$/, "")
+    .trim()
+    .slice(0, 48);
+  const topicTitle = cleanName
+    ? cleanName.charAt(0).toUpperCase() + cleanName.slice(1)
+    : "Custom Beat";
+
+  const focusBullets = [
+    `Concrete developments, deals, and verified reporting on ${topicTitle}`,
+    lastUser.length > 12 ? `Reader scope: ${lastUser.slice(0, 140)}` : `Official releases, pricing moves, and regulatory shifts in ${topicTitle}`,
+  ];
+  const rawTerms = [topicTitle, ...lastUser.split(/[,;/]+/).map((s) => s.trim())]
+    .filter((s) => s.length >= 3 && s.length <= 36)
+    .slice(0, 5);
+
+  if (isCorner) {
+    next.misc_topics = [
+      ...next.misc_topics.filter((m) => m.name.toLowerCase() !== topicTitle.toLowerCase()),
+      { name: topicTitle, focus: focusBullets, search_terms: rawTerms },
+    ];
+  } else {
+    const existing = next.topics.filter((t) => t.name.toLowerCase() !== topicTitle.toLowerCase());
+    next.topics = [
+      ...existing,
+      { name: topicTitle, weight: 0.2, focus: focusBullets, search_terms: rawTerms },
+    ];
+  }
+
+  const normalized = normalizeProfile(next);
+  return {
+    reply: `Added "${topicTitle}" as a ${isCorner ? "compact corner beat" : "weighted main section"} with concrete quality filters and search keywords. You can describe another custom topic or continue to Delivery.`,
+    quickReplies: [],
+    stage: "ready",
+    readyToActivate: true,
+    profile: normalized,
+    mode: "fallback",
+  };
+}
+
+export async function runChatTurn(
+  messages: ChatMessage[],
+  currentProfile: NewsletterProfile,
+  focusMode?: "custom_topic"
 ): Promise<ChatTurnResponse> {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").trim();
   const baseProfile = normalizeProfile(currentProfile);
 
   if (!apiKey) {
-    return { ...runFallbackTurn(messages, baseProfile), fallbackReason: "missing_key" };
+    const fallback =
+      focusMode === "custom_topic"
+        ? runCustomTopicFallback(messages, baseProfile)
+        : runFallbackTurn(messages, baseProfile);
+    return { ...fallback, fallbackReason: "missing_key" };
   }
 
   const ai = new GoogleGenAI({ apiKey });
@@ -353,7 +452,10 @@ export async function runChatTurn(
     .map((m) => `${m.role === "assistant" ? "EDITOR" : "USER"}: ${m.content}`)
     .join("\n\n");
 
-  const prompt = `Conversation so far:\n\n${transcript}\n\nRespond to the USER's latest message, update their newsletter profile via profilePatch, and advance the interview cleanly.`;
+  const prompt =
+    focusMode === "custom_topic"
+      ? `Custom topic scoping conversation so far:\n\n${transcript}\n\nRespond to the USER's latest message. Either ask focused editorial follow-ups to ensure high content quality (stage="custom_topic"), or if you have enough concrete signals, exclusions, and search_terms, commit the custom topic via profilePatch and set stage="ready" & readyToActivate=true.`
+      : `Conversation so far:\n\n${transcript}\n\nRespond to the USER's latest message, update their newsletter profile via profilePatch, and advance the interview cleanly.`;
 
   const responseSchema = {
     type: Type.OBJECT,
@@ -475,7 +577,10 @@ export async function runChatTurn(
         model,
         contents: prompt,
         config: {
-          systemInstruction: buildSystemInstruction(baseProfile),
+          systemInstruction:
+            focusMode === "custom_topic"
+              ? buildCustomTopicSystemInstruction(baseProfile)
+              : buildSystemInstruction(baseProfile),
           temperature: 0.35,
           responseMimeType: "application/json",
           responseSchema,
@@ -528,5 +633,9 @@ export async function runChatTurn(
   }
 
   console.error("All Gemini chat models failed, falling back:", lastErr);
-  return { ...runFallbackTurn(messages, baseProfile), fallbackReason: "api_error" };
+  const fallback =
+    focusMode === "custom_topic"
+      ? runCustomTopicFallback(messages, baseProfile)
+      : runFallbackTurn(messages, baseProfile);
+  return { ...fallback, fallbackReason: "api_error" };
 }

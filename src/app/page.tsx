@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { NewsletterChat } from "@/components/NewsletterChat";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
 
 export default function HomePage() {
   return (
@@ -10,7 +10,7 @@ export default function HomePage() {
         </div>
       }
     >
-      <NewsletterChat />
+      <OnboardingWizard />
     </Suspense>
   );
 }
