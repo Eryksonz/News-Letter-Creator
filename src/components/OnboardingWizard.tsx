@@ -63,11 +63,12 @@ const DELIVERY_TIMES = [
 ];
 
 const SEGMENT_SHADES = [
-  "bg-[#171717] dark:bg-[#FAFAFA]",
-  "bg-[#525252] dark:bg-[#B5B5B5]",
-  "bg-[#8A8A8A] dark:bg-[#7A7A7A]",
-  "bg-[#B8B8B8] dark:bg-[#525252]",
-  "bg-[#D4D4D4] dark:bg-[#383838]",
+  "bg-[#18181B] dark:bg-[#FAFAFA]",
+  "bg-[#A8A29E] dark:bg-[#64748B]",
+  "bg-[#475569] dark:bg-[#D6D3D1]",
+  "bg-[#D6D3D1] dark:bg-[#44403C]",
+  "bg-[#78716C] dark:bg-[#94A3B8]",
+  "bg-[#CBD5E1] dark:bg-[#78716C]",
 ];
 
 export function OnboardingWizard() {
@@ -82,6 +83,7 @@ export function OnboardingWizard() {
   const [hydrated, setHydrated] = useState(false);
 
   const [teamInput, setTeamInput] = useState("");
+  const [sliderValues, setSliderValues] = useState<Record<string, number>>({});
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -207,25 +209,45 @@ export function OnboardingWizard() {
     });
   };
 
+  const getSliderValue = (topicName: string, fallbackWeight: number) =>
+    sliderValues[topicName] ?? Math.round(fallbackWeight * 100);
+
   const updateTopicWeight = (topicName: string, targetPct: number) => {
-    setProfile((prev) => {
-      if (prev.topics.length <= 1) return prev;
-      const clamped = Math.min(85, Math.max(10, targetPct)) / 100;
-      const others = prev.topics.filter((t) => t.name !== topicName);
-      const othersSum = others.reduce((acc, t) => acc + t.weight, 0) || 1;
-      const remainder = Math.max(0.05, 1 - clamped);
-      return normalizeProfile({
+    const val = Math.min(100, Math.max(0, Math.round(targetPct)));
+    const nextSliders: Record<string, number> = { ...sliderValues };
+    for (const t of profile.topics) {
+      if (nextSliders[t.name] === undefined) {
+        nextSliders[t.name] = Math.round(t.weight * 100);
+      }
+    }
+    nextSliders[topicName] = val;
+    setSliderValues(nextSliders);
+
+    const total = profile.topics.reduce(
+      (acc, t) => acc + Math.max(0, nextSliders[t.name] ?? 0),
+      0
+    );
+    setProfile((prev) =>
+      normalizeProfile({
         ...prev,
-        topics: prev.topics.map((t) =>
-          t.name === topicName
-            ? { ...t, weight: clamped }
-            : { ...t, weight: (t.weight / othersSum) * remainder }
-        ),
-      });
-    });
+        topics: prev.topics.map((t) => ({
+          ...t,
+          weight:
+            total > 0
+              ? Math.max(0.01, (nextSliders[t.name] ?? 0) / total)
+              : 1 / prev.topics.length,
+        })),
+      })
+    );
   };
 
   const resetEqualWeights = () => {
+    const equalPct = Math.round(100 / Math.max(1, profile.topics.length));
+    const nextSliders: Record<string, number> = {};
+    for (const t of profile.topics) {
+      nextSliders[t.name] = equalPct;
+    }
+    setSliderValues(nextSliders);
     setProfile((prev) => {
       const equal = 1 / prev.topics.length;
       return normalizeProfile({
@@ -337,9 +359,11 @@ export function OnboardingWizard() {
 
   const weightsAreUnequal =
     profile.topics.length > 1 &&
-    profile.topics.some(
-      (t) => Math.abs(t.weight - 1 / profile.topics.length) > 0.03
-    );
+    profile.topics.some((t) => {
+      const val = getSliderValue(t.name, t.weight);
+      const firstVal = getSliderValue(profile.topics[0].name, profile.topics[0].weight);
+      return Math.abs(val - firstVal) > 1;
+    });
 
   const hasExtras =
     profile.misc_topics.length > 0 || profile.sports.teams.length > 0;
@@ -503,11 +527,11 @@ export function OnboardingWizard() {
 
                 {/* Live tactile proportional stacked bar */}
                 {profile.topics.length > 1 && (
-                  <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
+                  <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full">
                     {profile.topics.map((topic, idx) => (
                       <div
                         key={topic.name}
-                        className={`h-full transition-all duration-150 ${
+                        className={`h-full rounded-full transition-all duration-150 ${
                           SEGMENT_SHADES[idx % SEGMENT_SHADES.length]
                         }`}
                         style={{ width: `${Math.max(4, topic.weight * 100)}%` }}
@@ -518,28 +542,34 @@ export function OnboardingWizard() {
                 )}
 
                 <div className="space-y-4 pt-1">
-                  {profile.topics.map((topic) => {
-                    const pct = Math.round(topic.weight * 100);
+                  {profile.topics.map((topic, idx) => {
+                    const sliderPct = getSliderValue(topic.name, topic.weight);
                     return (
                       <div key={topic.name} className="space-y-1.5">
                         <div className="flex items-center justify-between text-sm">
-                          <span className="font-medium text-[#111111] dark:text-[#FAFAFA]">
-                            {topic.name}
+                          <span className="inline-flex items-center gap-2 font-medium text-[#111111] dark:text-[#FAFAFA]">
+                            {profile.topics.length > 1 && (
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  SEGMENT_SHADES[idx % SEGMENT_SHADES.length]
+                                }`}
+                              />
+                            )}
+                            <span>{topic.name}</span>
                           </span>
                           <span className="font-mono text-xs text-[#525252] dark:text-[#A3A3A3] tabular-nums">
-                            {pct}%
+                            {sliderPct}%
                           </span>
                         </div>
                         <input
                           type="range"
-                          min={10}
-                          max={85}
-                          step={5}
-                          disabled={profile.topics.length <= 1}
-                          value={pct}
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={sliderPct}
                           onChange={(e) => updateTopicWeight(topic.name, Number(e.target.value))}
                           aria-label={`${topic.name} weight`}
-                          className="studio-slider w-full disabled:opacity-40"
+                          className="studio-slider w-full"
                         />
                       </div>
                     );
