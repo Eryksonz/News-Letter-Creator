@@ -1,17 +1,15 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { GH_STATE_COOKIE, isGitHubOAuthConfigured } from "@/lib/githubAuth";
+import {
+  GH_STATE_COOKIE,
+  getRequestOrigin,
+  isGitHubOAuthConfigured,
+} from "@/lib/githubAuth";
 
-function getOrigin(req: NextRequest): string {
-  const configured = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
-  if (configured) return configured;
-  const proto = req.headers.get("x-forwarded-proto") || "http";
-  const host = req.headers.get("host") || "localhost:3000";
-  return `${proto}://${host}`;
-}
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const origin = getOrigin(req);
+  const origin = getRequestOrigin(req);
   if (!isGitHubOAuthConfigured()) {
     return NextResponse.redirect(`${origin}/?githubError=oauth_not_configured`);
   }
@@ -32,7 +30,7 @@ export async function GET(req: NextRequest) {
   res.cookies.set(GH_STATE_COOKIE, state, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: origin.startsWith("https://"),
     path: "/",
     maxAge: 600,
   });

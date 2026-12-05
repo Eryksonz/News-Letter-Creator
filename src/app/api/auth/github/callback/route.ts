@@ -2,22 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   GH_SESSION_COOKIE,
   GH_STATE_COOKIE,
+  getRequestOrigin,
   isGitHubOAuthConfigured,
   sealSession,
 } from "@/lib/githubAuth";
 
-function getOrigin(req: NextRequest): string {
-  const configured = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
-  if (configured) return configured;
-  const proto = req.headers.get("x-forwarded-proto") || "http";
-  const host = req.headers.get("host") || "localhost:3000";
-  return `${proto}://${host}`;
-}
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const origin = getOrigin(req);
+  const origin = getRequestOrigin(req);
   if (!isGitHubOAuthConfigured()) {
     return NextResponse.redirect(`${origin}/?githubError=oauth_not_configured`);
+  }
+
+  const ghErr = req.nextUrl.searchParams.get("error");
+  if (ghErr) {
+    return NextResponse.redirect(`${origin}/?githubError=${encodeURIComponent(ghErr)}`);
   }
 
   const code = req.nextUrl.searchParams.get("code");
@@ -50,8 +50,10 @@ export async function GET(req: NextRequest) {
     };
 
     if (!tokenJson.access_token) {
-      console.error("GitHub OAuth token exchange failed:", tokenJson.error);
-      return NextResponse.redirect(`${origin}/?githubError=token_exchange_failed`);
+      console.error("GitHub OAuth token exchange failed:", tokenJson.error, tokenJson.error_description);
+      return NextResponse.redirect(
+        `${origin}/?githubError=${encodeURIComponent(tokenJson.error || "token_exchange_failed")}`
+      );
     }
 
     const accessToken = tokenJson.access_token;
@@ -82,7 +84,11 @@ export async function GET(req: NextRequest) {
           },
         });
         if (emailRes.ok) {
-          const emails = (await emailRes.json()) as { email: string; primary: boolean; verified: boolean }[];
+          const emails = (await emailRes.json()) as {
+            email: string;
+            primary: boolean;
+            verified: boolean;
+          }[];
           const pri = emails.find((e) => e.primary && e.verified) || emails[0];
           primaryEmail = pri?.email || null;
         }
@@ -104,9 +110,9 @@ export async function GET(req: NextRequest) {
     res.cookies.set(GH_SESSION_COOKIE, sealed, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: origin.startsWith("https://"),
       path: "/",
-      maxAge: 60 * 60 * 2, // 2 hours
+      maxAge: 60 * 60 * 2,
     });
     return res;
   } catch (err) {

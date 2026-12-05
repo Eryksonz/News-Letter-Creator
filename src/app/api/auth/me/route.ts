@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getGitHubSession, isGitHubOAuthConfigured } from "@/lib/githubAuth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const configured = isGitHubOAuthConfigured();
   const session = await getGitHubSession();

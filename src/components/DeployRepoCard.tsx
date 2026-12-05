@@ -306,9 +306,18 @@ export function DeployRepoCard({
 
       {oauthError && (
         <div className="mt-4 rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-xs text-[#1E3A8A]">
-          {oauthError === "oauth_not_configured"
-            ? "GitHub OAuth is not configured in environment variables yet (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET). Use Download ZIP below to get your repository."
-            : `GitHub sign-in did not complete (${oauthError}). Try connecting again.`}
+          {oauthError === "oauth_not_configured" ? (
+            "GitHub OAuth is not configured in environment variables yet (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET). Use Download ZIP below to get your repository."
+          ) : (
+            <>
+              GitHub sign-in did not complete (<strong>{oauthError}</strong>). Make sure your GitHub OAuth App&apos;s{" "}
+              <strong>Authorization callback URL</strong> is set to{" "}
+              <code className="font-mono">
+                {typeof window !== "undefined" ? `${window.location.origin}/api/auth/github/callback` : "/api/auth/github/callback"}
+              </code>
+              .
+            </>
+          )}
         </div>
       )}
 
@@ -347,14 +356,17 @@ export function DeployRepoCard({
               </button>
             </div>
           ) : (
-            <a
-              href="/api/auth/github"
-              onClick={onBeforeOAuthRedirect}
+            <button
+              type="button"
+              onClick={() => {
+                onBeforeOAuthRedirect();
+                window.location.assign("/api/auth/github");
+              }}
               className="inline-flex items-center gap-2 rounded-sm bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
             >
               <Github className="h-3.5 w-3.5" />
               <span>Sign in with GitHub</span>
-            </a>
+            </button>
           )}
         </div>
         {!ghLoading && !ghConfigured && !ghUser && (

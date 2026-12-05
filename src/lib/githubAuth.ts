@@ -1,8 +1,30 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import type { NextRequest } from "next/server";
 
 export const GH_SESSION_COOKIE = "briefing_gh_session";
 export const GH_STATE_COOKIE = "briefing_gh_state";
+
+/**
+ * Resolve the exact live origin of the current request (e.g. https://your-app.vercel.app
+ * or http://localhost:3000) so GitHub OAuth always redirects back to the website the user
+ * is actually visiting, even if NEXT_PUBLIC_APP_URL is unset or still set to localhost.
+ */
+export function getRequestOrigin(req: NextRequest): string {
+  const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = fwdHost || req.headers.get("host")?.trim();
+  if (host) {
+    const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+    const proto = fwdProto || (isLocal ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+  const configured = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+  if (configured) {
+    return /^https?:\/\//i.test(configured) ? configured : `https://${configured}`;
+  }
+  return req.nextUrl.origin;
+}
 
 export interface GitHubSessionUser {
   login: string;
