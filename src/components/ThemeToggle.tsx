@@ -36,18 +36,12 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
       title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-white px-2.5 text-xs font-medium text-[#111111] transition-colors hover:border-[#A3A3A3] hover:bg-[#FAFAFA] dark:border-[#262626] dark:bg-[#141414] dark:text-[#FAFAFA] dark:hover:border-[#525252] dark:hover:bg-[#1C1C1C]"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
     >
       {mounted && theme === "dark" ? (
-        <>
-          <Sun className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Light</span>
-        </>
+        <Sun className="h-4 w-4" />
       ) : (
-        <>
-          <Moon className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Dark</span>
-        </>
+        <Moon className="h-4 w-4" />
       )}
     </button>
   );

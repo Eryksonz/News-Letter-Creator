@@ -27,12 +27,12 @@ import { ThemeToggle } from "./ThemeToggle";
 const DRAFT_STORAGE_KEY = "briefing_studio_onboarding_v2";
 
 const STEPS = [
-  { id: 1, short: "Topics", question: "What should your briefing cover?", sub: "Pick as many beats as you like." },
-  { id: 2, short: "Balance", question: "How should we balance it?", sub: "Tune weights, region, and read length." },
-  { id: 3, short: "Markets", question: "Which markets do you track?", sub: "Shown at the top of each edition." },
-  { id: 4, short: "Extras", question: "Any sports or culture?", sub: "Skip if you only want business and markets." },
-  { id: 5, short: "Custom", question: "Anything else you want covered?", sub: "Describe an unlisted topic—we'll ask a quick detail to keep quality high." },
-  { id: 6, short: "Launch", question: "Where should we send it?", sub: "Deploys privately to your own GitHub account." },
+  { id: 1, short: "Topics", question: "What should we cover?", sub: "Pick any beats." },
+  { id: 2, short: "Balance", question: "Set your balance.", sub: "Weights, region, and length." },
+  { id: 3, short: "Markets", question: "Track any markets?", sub: "Optional header strip." },
+  { id: 4, short: "Extras", question: "Any sports or culture?", sub: "Totally optional." },
+  { id: 5, short: "Custom", question: "Anything we missed?", sub: "Add a custom beat—we'll keep the quality sharp." },
+  { id: 6, short: "Launch", question: "Ready to launch.", sub: "Free and private on your GitHub." },
 ] as const;
 
 const GEO_PRESETS = [
@@ -62,12 +62,21 @@ const DELIVERY_TIMES = [
   { value: "10:30", label: "10:30 AM ET" },
 ];
 
+const SEGMENT_SHADES = [
+  "bg-[#171717] dark:bg-[#FAFAFA]",
+  "bg-[#525252] dark:bg-[#B5B5B5]",
+  "bg-[#8A8A8A] dark:bg-[#7A7A7A]",
+  "bg-[#B8B8B8] dark:bg-[#525252]",
+  "bg-[#D4D4D4] dark:bg-[#383838]",
+];
+
 export function OnboardingWizard() {
   const searchParams = useSearchParams();
   const githubConnected = searchParams.get("githubConnected");
   const githubError = searchParams.get("githubError");
 
   const [step, setStep] = useState<number>(1);
+  const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [maxVisitedStep, setMaxVisitedStep] = useState<number>(1);
   const [profile, setProfile] = useState<NewsletterProfile>(() => createDefaultProfile());
   const [hydrated, setHydrated] = useState(false);
@@ -127,12 +136,32 @@ export function OnboardingWizard() {
     persistDraft();
   }, [hydrated, persistDraft]);
 
-  const goToStep = (next: number) => {
-    const clamped = Math.min(6, Math.max(1, next));
-    setStep(clamped);
-    setMaxVisitedStep((prev) => Math.max(prev, clamped));
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  const goToStep = useCallback(
+    (next: number) => {
+      const clamped = Math.min(6, Math.max(1, next));
+      setDirection(clamped >= step ? "forward" : "back");
+      setStep(clamped);
+      setMaxVisitedStep((prev) => Math.max(prev, clamped));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [step]
+  );
+
+  // Keyboard flow: Enter advances smoothly on Steps 1-4 when not typing in a field
+  useEffect(() => {
+    if (previewOpen || step >= 5) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button") {
+        return;
+      }
+      e.preventDefault();
+      goToStep(step + 1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [step, previewOpen, goToStep]);
 
   const openPreview = useCallback(async () => {
     setPreviewOpen(true);
@@ -306,42 +335,59 @@ export function OnboardingWizard() {
   const indexAssets = MARKET_ASSETS.filter((a) => a.group === "index");
   const commodityAssets = MARKET_ASSETS.filter((a) => a.group === "commodity");
 
+  const weightsAreUnequal =
+    profile.topics.length > 1 &&
+    profile.topics.some(
+      (t) => Math.abs(t.weight - 1 / profile.topics.length) > 0.03
+    );
+
+  const hasExtras =
+    profile.misc_topics.length > 0 || profile.sports.teams.length > 0;
+  const standardTopicNames = new Set(TOPIC_CATALOG.map((t) => t.name.toLowerCase()));
+  const standardMiscNames = new Set(MISC_CATALOG.map((m) => m.name.toLowerCase()));
+  const hasCustomTopic =
+    profile.topics.some((t) => !standardTopicNames.has(t.name.toLowerCase())) ||
+    profile.misc_topics.some((m) => !standardMiscNames.has(m.name.toLowerCase()));
+  const showSkip =
+    (step === 3 &&
+      profile.markets.indexes.length === 0 &&
+      profile.markets.commodities.length === 0) ||
+    (step === 4 && !hasExtras) ||
+    (step === 5 && !hasCustomTopic);
+
   const pillClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
+    `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.96] ${
       active
         ? "border-[#D4D4D4] bg-[#E5E5E5] text-[#111111] dark:border-white dark:bg-white dark:text-[#0A0A0A]"
         : "border-[#E5E5E5] bg-white text-[#404040] hover:border-[#A3A3A3] hover:text-[#111111] dark:border-[#262626] dark:bg-transparent dark:text-[#D4D4D4] dark:hover:border-[#525252] dark:hover:text-white"
     }`;
 
   const inputClass =
-    "h-11 w-full rounded-lg border border-[#D4D4D4] bg-neutral-100/75 px-3.5 text-[16px] sm:text-sm text-[#111111] caret-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-[#FAFAFA] dark:focus:bg-neutral-900";
+    "h-11 w-full rounded-lg border border-[#D4D4D4] bg-neutral-100/75 px-3.5 text-[16px] sm:text-sm text-[#111111] caret-[#111111] placeholder:text-[#737373] transition-colors focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-white dark:focus:bg-neutral-900";
 
   return (
     <div className="flex min-h-[100dvh] flex-col overflow-x-hidden bg-white text-[#111111] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] transition-colors">
-      {/* Razor-thin top progress bar (Shopify / Anthropic pattern) */}
+      {/* Silky top progress line */}
       <div className="fixed inset-x-0 top-0 z-40 h-[2px] bg-[#F0F0F0] dark:bg-[#1A1A1A]">
         <div
-          className="h-full bg-[#A3A3A3] transition-all duration-300 dark:bg-[#737373]"
+          className="h-full bg-[#111111] transition-all duration-500 ease-out dark:bg-white"
           style={{ width: `${progressPct}%` }}
         />
       </div>
 
-      {/* Minimal Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm dark:bg-[#0A0A0A]/95">
+      {/* Zero-noise Top Header */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md dark:bg-[#0A0A0A]/90">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-5">
           <button
             type="button"
             onClick={() => goToStep(1)}
-            className="text-sm font-semibold tracking-tight text-[#111111] dark:text-[#FAFAFA]"
+            className="text-sm font-semibold tracking-tight text-[#111111] transition-opacity hover:opacity-75 dark:text-[#FAFAFA]"
           >
             Briefing Studio
           </button>
 
-          {/* Quiet Desktop Step Numbers (light gray active circle, zero boxes) */}
-          <nav
-            aria-label="Onboarding steps"
-            className="hidden items-center gap-4 md:flex"
-          >
+          {/* Quiet Desktop Steps */}
+          <nav aria-label="Steps" className="hidden items-center gap-4 md:flex">
             {STEPS.map((s) => {
               const isActive = s.id === step;
               const isDone = s.id < step;
@@ -361,7 +407,7 @@ export function OnboardingWizard() {
                   }`}
                 >
                   <span
-                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors ${
+                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-all duration-200 ${
                       isActive
                         ? "bg-[#E5E5E5] text-[#111111] dark:bg-white dark:text-[#0A0A0A]"
                         : isDone
@@ -369,7 +415,7 @@ export function OnboardingWizard() {
                         : "text-[#A3A3A3] dark:text-[#525252]"
                     }`}
                   >
-                    {isDone ? <Check className="h-3 w-3" /> : s.id}
+                    {isDone ? <Check className="animate-check-pop h-3 w-3" /> : s.id}
                   </span>
                   <span>{s.short}</span>
                 </button>
@@ -377,12 +423,12 @@ export function OnboardingWizard() {
             })}
           </nav>
 
-          {/* Right: Preview + Theme Toggle */}
-          <div className="flex items-center gap-2">
+          {/* Ghost Controls: Preview + Theme Toggle */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={openPreview}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-white px-2.5 text-xs font-medium text-[#525252] transition-colors hover:border-[#A3A3A3] hover:text-[#111111] dark:border-[#262626] dark:bg-transparent dark:text-[#A3A3A3] dark:hover:border-[#525252] dark:hover:text-white"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
             >
               <Eye className="h-3.5 w-3.5" />
               <span>Preview</span>
@@ -392,12 +438,17 @@ export function OnboardingWizard() {
         </div>
       </header>
 
-      {/* Single Centered Focus Canvas (Anthropic / Shopify pattern) */}
-      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-10 sm:py-16">
-        <div className="w-full space-y-8">
+      {/* Single Centered Focus Canvas */}
+      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-8 sm:py-14">
+        <div
+          key={step}
+          className={`w-full space-y-8 ${
+            direction === "forward" ? "animate-step-forward" : "animate-step-back"
+          }`}
+        >
           {/* Question & Micro-Subtext */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-[#737373] dark:text-[#A3A3A3] tabular-nums">
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-[#A3A3A3] dark:text-[#737373] tabular-nums md:hidden">
               {step} / {STEPS.length}
             </p>
             <h1 className="font-serif text-3xl font-bold tracking-tight text-[#111111] dark:text-[#FAFAFA] sm:text-4xl">
@@ -408,7 +459,7 @@ export function OnboardingWizard() {
             </p>
           </div>
 
-          {/* ================= STEP 1: TOPICS (Shopify pill grid) ================= */}
+          {/* ================= STEP 1: TOPICS ================= */}
           {step === 1 && (
             <div className="flex flex-wrap gap-2.5">
               {TOPIC_CATALOG.map((topic) => {
@@ -422,62 +473,81 @@ export function OnboardingWizard() {
                     className={pillClass(selected)}
                   >
                     <span>{topic.name}</span>
-                    {selected && <Check className="h-3.5 w-3.5" />}
+                    {selected && <Check className="animate-check-pop h-3.5 w-3.5" />}
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* ================= STEP 2: BALANCE (Box-free sliders & pills) ================= */}
+          {/* ================= STEP 2: BALANCE ================= */}
           {step === 2 && (
             <div className="space-y-8">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
-                    Topic weights
+                    Weights
                   </span>
-                  {profile.topics.length > 1 && (
+                  {weightsAreUnequal && (
                     <button
                       type="button"
                       onClick={resetEqualWeights}
-                      className="text-xs text-[#737373] underline underline-offset-2 hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                      className="text-xs text-[#737373] underline underline-offset-2 transition-colors hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
                     >
-                      Equal split
+                      Reset equal
                     </button>
                   )}
                 </div>
-                {profile.topics.map((topic) => {
-                  const pct = Math.round(topic.weight * 100);
-                  return (
-                    <div key={topic.name} className="space-y-2">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="font-medium text-[#111111] dark:text-[#FAFAFA]">
-                          {topic.name}
-                        </span>
-                        <span className="font-mono text-xs text-[#525252] dark:text-[#A3A3A3] tabular-nums">
-                          {pct}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={10}
-                        max={85}
-                        step={5}
-                        disabled={profile.topics.length <= 1}
-                        value={pct}
-                        onChange={(e) => updateTopicWeight(topic.name, Number(e.target.value))}
-                        aria-label={`${topic.name} weight`}
-                        className="studio-slider w-full disabled:opacity-40"
+
+                {/* Live tactile proportional stacked bar */}
+                {profile.topics.length > 1 && (
+                  <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
+                    {profile.topics.map((topic, idx) => (
+                      <div
+                        key={topic.name}
+                        className={`h-full transition-all duration-150 ${
+                          SEGMENT_SHADES[idx % SEGMENT_SHADES.length]
+                        }`}
+                        style={{ width: `${Math.max(4, topic.weight * 100)}%` }}
+                        title={`${topic.name}: ${Math.round(topic.weight * 100)}%`}
                       />
-                    </div>
-                  );
-                })}
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-4 pt-1">
+                  {profile.topics.map((topic) => {
+                    const pct = Math.round(topic.weight * 100);
+                    return (
+                      <div key={topic.name} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="font-medium text-[#111111] dark:text-[#FAFAFA]">
+                            {topic.name}
+                          </span>
+                          <span className="font-mono text-xs text-[#525252] dark:text-[#A3A3A3] tabular-nums">
+                            {pct}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={10}
+                          max={85}
+                          step={5}
+                          disabled={profile.topics.length <= 1}
+                          value={pct}
+                          onChange={(e) => updateTopicWeight(topic.name, Number(e.target.value))}
+                          aria-label={`${topic.name} weight`}
+                          className="studio-slider w-full disabled:opacity-40"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="space-y-2.5">
                 <span className="block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
-                  US vs. Global
+                  Region
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {GEO_PRESETS.map((g) => {
@@ -498,7 +568,7 @@ export function OnboardingWizard() {
 
               <div className="space-y-2.5">
                 <span className="block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
-                  Read length
+                  Length
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {READ_LENGTHS.map((opt) => {
@@ -519,9 +589,9 @@ export function OnboardingWizard() {
             </div>
           )}
 
-          {/* ================= STEP 3: MARKETS (Box-free pills) ================= */}
+          {/* ================= STEP 3: MARKETS ================= */}
           {step === 3 && (
-            <div className="space-y-7">
+            <div className="space-y-6">
               <div className="space-y-2.5">
                 <span className="block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
                   Indexes &amp; rates
@@ -538,7 +608,7 @@ export function OnboardingWizard() {
                         className={pillClass(active)}
                       >
                         <span>{a.name}</span>
-                        {active && <Check className="h-3.5 w-3.5" />}
+                        {active && <Check className="animate-check-pop h-3.5 w-3.5" />}
                       </button>
                     );
                   })}
@@ -561,7 +631,7 @@ export function OnboardingWizard() {
                         className={pillClass(active)}
                       >
                         <span>{a.name}</span>
-                        {active && <Check className="h-3.5 w-3.5" />}
+                        {active && <Check className="animate-check-pop h-3.5 w-3.5" />}
                       </button>
                     );
                   })}
@@ -570,7 +640,7 @@ export function OnboardingWizard() {
 
               <div className="space-y-2.5">
                 <span className="block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
-                  Also include
+                  Extras
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {[
@@ -587,7 +657,7 @@ export function OnboardingWizard() {
                         className={pillClass(active)}
                       >
                         <span>{mod.label}</span>
-                        {active && <Check className="h-3.5 w-3.5" />}
+                        {active && <Check className="animate-check-pop h-3.5 w-3.5" />}
                       </button>
                     );
                   })}
@@ -596,7 +666,7 @@ export function OnboardingWizard() {
             </div>
           )}
 
-          {/* ================= STEP 4: EXTRAS (Sports & Culture) ================= */}
+          {/* ================= STEP 4: EXTRAS ================= */}
           {step === 4 && (
             <div className="space-y-7">
               <div className="space-y-2.5">
@@ -615,7 +685,7 @@ export function OnboardingWizard() {
                         className={pillClass(active)}
                       >
                         <span>{misc.name}</span>
-                        {active && <Check className="h-3.5 w-3.5" />}
+                        {active && <Check className="animate-check-pop h-3.5 w-3.5" />}
                       </button>
                     );
                   })}
@@ -639,13 +709,13 @@ export function OnboardingWizard() {
                     value={teamInput}
                     onChange={(e) => setTeamInput(e.target.value)}
                     placeholder="Add any NFL, NBA, MLB, or NHL team..."
-                    className="h-11 flex-1 rounded-full border border-[#D4D4D4] bg-neutral-100/75 px-4 text-[16px] sm:text-sm text-[#111111] caret-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-[#FAFAFA] dark:focus:bg-neutral-900"
+                    className="h-11 flex-1 rounded-full border border-[#D4D4D4] bg-neutral-100/75 px-4 text-[16px] sm:text-sm text-[#111111] caret-[#111111] placeholder:text-[#737373] transition-colors focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-white dark:focus:bg-neutral-900"
                   />
                   <button
                     type="submit"
                     disabled={!teamInput.trim()}
                     aria-label="Add team"
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#111111] text-[#111111] transition-colors hover:bg-[#111111] hover:text-white disabled:opacity-35 dark:border-[#FAFAFA] dark:text-[#FAFAFA] dark:hover:bg-[#FAFAFA] dark:hover:text-[#0A0A0A]"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#111111] bg-white text-[#111111] transition-all hover:bg-[#111111] hover:text-white active:scale-95 disabled:opacity-30 dark:border-white dark:bg-[#0A0A0A] dark:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
@@ -656,14 +726,14 @@ export function OnboardingWizard() {
                     {profile.sports.teams.map((team) => (
                       <span
                         key={team}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#D4D4D4] bg-[#E5E5E5] px-3.5 py-1.5 text-xs font-medium text-[#111111] dark:border-white dark:bg-white dark:text-[#0A0A0A]"
+                        className="animate-check-pop inline-flex items-center gap-1.5 rounded-full border border-[#D4D4D4] bg-[#E5E5E5] px-3.5 py-1.5 text-xs font-medium text-[#111111] dark:border-white dark:bg-white dark:text-[#0A0A0A]"
                       >
                         <span>{team}</span>
                         <button
                           type="button"
                           onClick={() => removeSportsTeam(team)}
                           aria-label={`Remove ${team}`}
-                          className="opacity-70 hover:opacity-100"
+                          className="opacity-65 transition-opacity hover:opacity-100"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -678,7 +748,7 @@ export function OnboardingWizard() {
                       key={team}
                       type="button"
                       onClick={() => addSportsTeam(team)}
-                      className="rounded-full border border-[#E5E5E5] px-3 py-1 text-xs text-[#737373] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#262626] dark:text-[#A3A3A3] dark:hover:border-[#FAFAFA] dark:hover:text-white"
+                      className="rounded-full border border-[#E5E5E5] px-3 py-1 text-xs text-[#737373] transition-all hover:border-[#A3A3A3] hover:text-[#111111] active:scale-[0.96] dark:border-[#262626] dark:text-[#A3A3A3] dark:hover:border-[#525252] dark:hover:text-white"
                     >
                       + {team}
                     </button>
@@ -688,7 +758,7 @@ export function OnboardingWizard() {
             </div>
           )}
 
-          {/* ================= STEP 5: CUSTOM TOPIC (AI Probing) ================= */}
+          {/* ================= STEP 5: CUSTOM TOPIC ================= */}
           {step === 5 && (
             <CustomTopicDesk
               profile={profile}
@@ -696,66 +766,53 @@ export function OnboardingWizard() {
             />
           )}
 
-          {/* ================= STEP 6: SCHEDULE & LAUNCH ================= */}
+          {/* ================= STEP 6: LAUNCH ================= */}
           {step === 6 && (
             <div className="space-y-6">
               <div className="space-y-4">
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#A3A3A3]">
-                      Your name
+                    <label className="mb-1.5 block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
+                      Name
                     </label>
                     <input
                       type="text"
                       value={profile.user.name}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        const trimmed = name.trim();
                         setProfile((prev) => ({
                           ...prev,
-                          user: { ...prev.user, name: e.target.value },
-                        }))
-                      }
+                          newsletter_title: trimmed
+                            ? `${trimmed.split(/\s+/)[0]}'s Daily Briefing`
+                            : "Daily Briefing",
+                          user: { ...prev.user, name },
+                        }));
+                      }}
                       placeholder="Alex"
                       className={inputClass}
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#A3A3A3]">
-                      Briefing title
+                    <label className="mb-1.5 block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
+                      Email
                     </label>
                     <input
-                      type="text"
-                      value={profile.newsletter_title}
+                      type="email"
+                      value={profile.user.email}
                       onChange={(e) =>
                         setProfile((prev) => ({
                           ...prev,
-                          newsletter_title: e.target.value,
+                          user: { ...prev.user, email: e.target.value },
                         }))
                       }
-                      placeholder="Morning Briefing"
+                      placeholder="you@example.com"
                       className={inputClass}
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#A3A3A3]">
-                    Delivery email
-                  </label>
-                  <input
-                    type="email"
-                    value={profile.user.email}
-                    onChange={(e) =>
-                      setProfile((prev) => ({
-                        ...prev,
-                        user: { ...prev.user, email: e.target.value },
-                      }))
-                    }
-                    placeholder="you@example.com"
-                    className={inputClass}
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
                   {[
                     { label: "Weekdays", weekdaysOnly: true },
                     { label: "Every day", weekdaysOnly: false },
@@ -771,7 +828,7 @@ export function OnboardingWizard() {
                             delivery: { ...prev.delivery, weekdays_only: opt.weekdaysOnly },
                           }))
                         }
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                        className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all active:scale-[0.96] ${
                           active
                             ? "border-[#D4D4D4] bg-[#E5E5E5] text-[#111111] dark:border-white dark:bg-white dark:text-[#0A0A0A]"
                             : "border-[#E5E5E5] text-[#525252] hover:border-[#A3A3A3] dark:border-[#262626] dark:text-[#A3A3A3]"
@@ -795,7 +852,7 @@ export function OnboardingWizard() {
                       }))
                     }
                     aria-label="Delivery time"
-                    className="h-8 rounded-full border border-[#E5E5E5] bg-transparent px-3 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none dark:border-[#262626] dark:text-[#FAFAFA] dark:focus:border-[#FAFAFA]"
+                    className="h-8 rounded-full border border-[#E5E5E5] bg-transparent px-3 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none dark:border-[#262626] dark:text-[#FAFAFA] dark:focus:border-white"
                   >
                     {DELIVERY_TIMES.map((t) => (
                       <option
@@ -832,7 +889,7 @@ export function OnboardingWizard() {
               <button
                 type="button"
                 onClick={() => goToStep(step - 1)}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#737373] transition-colors hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#737373] transition-all hover:text-[#111111] active:scale-[0.97] dark:text-[#A3A3A3] dark:hover:text-white"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back</span>
@@ -843,7 +900,7 @@ export function OnboardingWizard() {
 
             {step < 6 && (
               <div className="flex items-center gap-4">
-                {(step === 3 || step === 4 || step === 5) && (
+                {showSkip && (
                   <button
                     type="button"
                     onClick={() => goToStep(step + 1)}
@@ -855,7 +912,7 @@ export function OnboardingWizard() {
                 <button
                   type="button"
                   onClick={() => goToStep(step + 1)}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#111111] bg-white px-6 text-sm font-medium text-[#111111] transition-colors hover:bg-[#111111] hover:text-white active:bg-[#111111] active:text-white dark:border-white dark:bg-[#0A0A0A] dark:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A] dark:active:bg-white dark:active:text-[#0A0A0A]"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#111111] bg-white px-6 text-sm font-medium text-[#111111] transition-all hover:bg-[#111111] hover:text-white active:scale-[0.97] active:bg-[#111111] active:text-white dark:border-white dark:bg-[#0A0A0A] dark:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A] dark:active:bg-white dark:active:text-[#0A0A0A]"
                 >
                   <span>Continue</span>
                   <ArrowRight className="h-4 w-4" />
