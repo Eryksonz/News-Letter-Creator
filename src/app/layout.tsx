@@ -30,7 +30,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-white text-[#0F172A] dark:bg-[#0B1120] dark:text-[#F8FAFC] font-serif selection:bg-[#1D4ED8] selection:text-white transition-colors">
+      <body className="min-h-screen bg-white text-[#111111] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] font-serif selection:bg-[#111111] selection:text-white dark:selection:bg-[#FAFAFA] dark:selection:text-[#0A0A0A] transition-colors">
         {children}
       </body>
     </html>

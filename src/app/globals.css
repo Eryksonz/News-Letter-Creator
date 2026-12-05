@@ -4,31 +4,23 @@
 :root {
   --bg-canvas: #ffffff;
   --bg-surface: #ffffff;
-  --bg-subtle: #f8fafc;
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --blue-deep: #1e3a8a;
-  --blue-primary: #2563eb;
-  --blue-soft: #eff6ff;
-  --blue-border: #dbeafe;
+  --bg-subtle: #f7f7f7;
+  --ink-primary: #111111;
+  --ink-secondary: #404040;
+  --ink-muted: #737373;
+  --border-hairline: #e5e5e5;
+  --border-strong: #d4d4d4;
 }
 
 .dark {
-  --bg-canvas: #0b1120;
-  --bg-surface: #111827;
-  --bg-subtle: #162033;
-  --ink-primary: #f8fafc;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
-  --border-hairline: #1f2937;
-  --border-strong: #334155;
-  --blue-deep: #60a5fa;
-  --blue-primary: #3b82f6;
-  --blue-soft: #172554;
-  --blue-border: #1e3a8a;
+  --bg-canvas: #0a0a0a;
+  --bg-surface: #141414;
+  --bg-subtle: #171717;
+  --ink-primary: #fafafa;
+  --ink-secondary: #d4d4d4;
+  --ink-muted: #a3a3a3;
+  --border-hairline: #262626;
+  --border-strong: #404040;
 }
 
 @theme inline {

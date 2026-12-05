@@ -11,7 +11,6 @@ import type {
   NewsletterProfile,
 } from "@/lib/types";
 import { BlueprintSheet } from "./BlueprintSheet";
-import { BrandCrest } from "./BrandCrest";
 import { DeployRepoCard } from "./DeployRepoCard";
 import { EmailPreviewModal } from "./EmailPreviewModal";
 import { SiteFooter } from "./SiteFooter";
@@ -222,45 +221,43 @@ export function NewsletterChat() {
   const showDeploy = readyToActivate || stage === "ready" || Boolean(githubConnected);
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#0F172A] dark:bg-[#0B1120] dark:text-[#F8FAFC] transition-colors">
-      {/* Centered Branded Editorial Masthead */}
-      <header className="border-b border-[#E2E8F0] bg-white dark:border-[#1F2937] dark:bg-[#0B1120]">
+    <div className="flex min-h-screen flex-col bg-white text-[#111111] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] transition-colors">
+      {/* Typographic Editorial Masthead (no icon/logo clutter) */}
+      <header className="border-b border-[#E5E5E5] bg-white dark:border-[#262626] dark:bg-[#0A0A0A]">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <div className="relative pt-5 pb-3.5 text-center">
-            {/* Top-right Light/Dark Mode Toggle */}
-            <div className="flex justify-end sm:absolute sm:right-0 sm:top-4 mb-2 sm:mb-0">
+          <div className="relative pt-6 pb-4 text-center">
+            <div className="flex justify-end sm:absolute sm:right-0 sm:top-5 mb-2 sm:mb-0">
               <ThemeToggle />
             </div>
 
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              className="inline-flex flex-col items-center gap-1.5"
+              className="inline-block"
               aria-label="Briefing Studio Home"
             >
-              <BrandCrest width={52} height={38} />
-              <span className="font-serif text-3xl sm:text-[38px] font-bold leading-none uppercase tracking-[0.14em] pl-[0.14em] text-[#1E3A8A] dark:text-[#93C5FD]">
+              <span className="font-serif text-3xl sm:text-[40px] font-bold leading-none uppercase tracking-[0.16em] pl-[0.16em] text-[#111111] dark:text-[#FAFAFA]">
                 BRIEFING STUDIO
               </span>
             </button>
           </div>
 
           {/* Centered Editorial Action Bar */}
-          <nav className="border-t border-[#DBEAFE] dark:border-[#1E3A8A]/60 pt-2.5 pb-3 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-sm">
-            <span className="font-semibold text-[#1D4ED8] dark:text-[#60A5FA] border-b-2 border-[#2563EB] dark:border-[#60A5FA] pb-1">
+          <nav className="border-t border-[#E5E5E5] dark:border-[#262626] pt-2.5 pb-3 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-sm">
+            <span className="font-semibold text-[#111111] dark:text-[#FAFAFA] border-b-2 border-[#111111] dark:border-[#FAFAFA] pb-1">
               Interview
             </span>
             <button
               type="button"
               onClick={() => setBlueprintOpen(true)}
-              className="text-[#475569] hover:text-[#1D4ED8] dark:text-[#CBD5E1] dark:hover:text-[#93C5FD] border-b-2 border-transparent pb-1 transition-colors tabular-nums"
+              className="text-[#525252] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-[#FAFAFA] border-b-2 border-transparent pb-1 transition-colors tabular-nums"
             >
               Blueprint ({profile.topics.length})
             </button>
             <button
               type="button"
               onClick={openPreview}
-              className="text-[#475569] hover:text-[#1D4ED8] dark:text-[#CBD5E1] dark:hover:text-[#93C5FD] border-b-2 border-transparent pb-1 transition-colors"
+              className="text-[#525252] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-[#FAFAFA] border-b-2 border-transparent pb-1 transition-colors"
             >
               Email Preview
             </button>
@@ -269,8 +266,8 @@ export function NewsletterChat() {
               onClick={openDeployPanel}
               className={`border-b-2 pb-1 transition-colors ${
                 showDeploy
-                  ? "font-semibold text-[#1E3A8A] border-[#1E3A8A] dark:text-[#93C5FD] dark:border-[#60A5FA]"
-                  : "text-[#475569] hover:text-[#1D4ED8] dark:text-[#CBD5E1] dark:hover:text-[#93C5FD] border-transparent"
+                  ? "font-semibold text-[#111111] border-[#111111] dark:text-[#FAFAFA] dark:border-[#FAFAFA]"
+                  : "text-[#525252] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-[#FAFAFA] border-transparent"
               }`}
             >
               Deploy to GitHub
@@ -278,7 +275,7 @@ export function NewsletterChat() {
             <button
               type="button"
               onClick={handleReset}
-              className="text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-white border-b-2 border-transparent pb-1 transition-colors"
+              className="text-[#737373] hover:text-[#111111] dark:text-[#737373] dark:hover:text-[#FAFAFA] border-b-2 border-transparent pb-1 transition-colors"
             >
               Start Over
             </button>
@@ -287,7 +284,7 @@ export function NewsletterChat() {
       </header>
 
       {/* Numbered 6-Step Editorial Rule */}
-      <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1F2937] dark:bg-[#111827]">
+      <div className="border-b border-[#E5E5E5] bg-[#FAFAFA] dark:border-[#262626] dark:bg-[#141414]">
         <div className="mx-auto max-w-4xl px-4 py-2.5 sm:px-6">
           <ol className="grid grid-cols-6 gap-2 text-center">
             {STAGES.map((s, idx) => {
@@ -298,10 +295,10 @@ export function NewsletterChat() {
                   key={s.key}
                   className={`border-b-2 pb-1.5 text-xs transition-colors ${
                     done
-                      ? "border-[#1E3A8A] text-[#1E3A8A] dark:border-[#60A5FA] dark:text-[#93C5FD] font-semibold"
+                      ? "border-[#111111] text-[#111111] dark:border-[#FAFAFA] dark:text-[#FAFAFA] font-semibold"
                       : active
-                      ? "border-[#2563EB] text-[#0F172A] dark:border-[#3B82F6] dark:text-white font-semibold"
-                      : "border-[#E2E8F0] text-[#64748B] dark:border-[#1F2937] dark:text-[#64748B]"
+                      ? "border-[#525252] text-[#111111] dark:border-[#A3A3A3] dark:text-white font-semibold"
+                      : "border-[#E5E5E5] text-[#737373] dark:border-[#262626] dark:text-[#737373]"
                   }`}
                 >
                   <span className="tabular-nums">{s.num}.</span>{" "}
@@ -313,11 +310,11 @@ export function NewsletterChat() {
         </div>
       </div>
 
-      {/* Interview Body + Docked Composer (always sits cleanly ABOVE SiteFooter) */}
+      {/* Interview Body + Docked Composer */}
       <div className="flex flex-1 flex-col">
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-8 pb-10 sm:px-6">
           {chatMode === "fallback" && (
-            <div className="mb-6 rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-2.5 text-xs text-[#1E3A8A] dark:border-[#1E3A8A] dark:bg-[#172554]/70 dark:text-[#BFDBFE]">
+            <div className="mb-6 rounded-sm border border-[#D4D4D4] bg-[#F7F7F7] px-4 py-2.5 text-xs text-[#262626] dark:border-[#404040] dark:bg-[#171717] dark:text-[#D4D4D4]">
               {fallbackReason === "api_error" ? (
                 <>
                   <strong>Gemini temporarily busy:</strong> Guided mode handled this reply. Your next message will automatically retry Gemini.
@@ -330,7 +327,7 @@ export function NewsletterChat() {
             </div>
           )}
 
-          <div className="divide-y divide-[#E2E8F0] dark:divide-[#1F2937]">
+          <div className="divide-y divide-[#E5E5E5] dark:divide-[#262626]">
             {messages.map((msg) => {
               const isUser = msg.role === "user";
               return (
@@ -339,8 +336,8 @@ export function NewsletterChat() {
                   className={`py-5 first:pt-0 ${isUser ? "flex justify-end" : ""}`}
                 >
                   {isUser ? (
-                    <div className="max-w-[85%] rounded-sm bg-[#1E3A8A] px-4 py-3 text-white sm:max-w-[78%]">
-                      <div className="mb-1 text-[10px] font-bold tracking-[0.14em] uppercase text-[#BFDBFE]">
+                    <div className="max-w-[85%] rounded-sm bg-[#111111] px-4 py-3 text-white dark:bg-[#262626] dark:text-[#FAFAFA] sm:max-w-[78%]">
+                      <div className="mb-1 text-[10px] font-bold tracking-[0.14em] uppercase text-[#A3A3A3]">
                         You
                       </div>
                       <div className="whitespace-pre-wrap text-[15px] leading-relaxed">
@@ -348,11 +345,11 @@ export function NewsletterChat() {
                       </div>
                     </div>
                   ) : (
-                    <div className="border-l-2 border-[#1E3A8A] dark:border-[#60A5FA] pl-4">
-                      <div className="mb-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#1E3A8A] dark:text-[#93C5FD]">
+                    <div className="border-l-2 border-[#111111] dark:border-[#FAFAFA] pl-4">
+                      <div className="mb-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#525252] dark:text-[#A3A3A3]">
                         Desk Editor
                       </div>
-                      <div className="whitespace-pre-wrap text-[16px] leading-[1.68] text-[#0F172A] dark:text-[#E2E8F0]">
+                      <div className="whitespace-pre-wrap text-[16px] leading-[1.68] text-[#111111] dark:text-[#E5E5E5]">
                         {msg.content}
                       </div>
                     </div>
@@ -363,8 +360,8 @@ export function NewsletterChat() {
 
             {sending && (
               <div className="py-5">
-                <div className="flex items-center gap-2 border-l-2 border-[#CBD5E1] dark:border-[#334155] pl-4 text-sm text-[#64748B] dark:text-[#94A3B8]">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D4ED8] dark:text-[#60A5FA]" />
+                <div className="flex items-center gap-2 border-l-2 border-[#D4D4D4] dark:border-[#404040] pl-4 text-sm text-[#737373] dark:text-[#A3A3A3]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#111111] dark:text-[#FAFAFA]" />
                   Drafting follow-up...
                 </div>
               </div>
@@ -382,7 +379,7 @@ export function NewsletterChat() {
                     key={chip}
                     type="button"
                     onClick={() => sendMessage(chip)}
-                    className="rounded-sm border border-[#CBD5E1] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:border-[#2563EB] hover:bg-[#EFF6FF] dark:border-[#334155] dark:bg-[#111827] dark:text-[#93C5FD] dark:hover:border-[#60A5FA] dark:hover:bg-[#1E293B]"
+                    className="rounded-sm border border-[#D4D4D4] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] hover:bg-[#F5F5F5] dark:border-[#404040] dark:bg-[#141414] dark:text-[#E5E5E5] dark:hover:border-[#FAFAFA] dark:hover:bg-[#1F1F1F]"
                   >
                     {chip}
                   </button>
@@ -412,7 +409,7 @@ export function NewsletterChat() {
         </main>
 
         {/* Sticky Editorial Composer — sits cleanly on top of the bottom footer banner */}
-        <div className="sticky bottom-0 z-20 border-t border-[#DBEAFE] bg-white dark:border-[#1E3A8A]/70 dark:bg-[#0B1120]">
+        <div className="sticky bottom-0 z-20 border-t border-[#E5E5E5] bg-white dark:border-[#262626] dark:bg-[#0A0A0A]">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -432,12 +429,12 @@ export function NewsletterChat() {
                 }
               }}
               placeholder="Write your reply here (topics, weights, markets, custom beat, or email)..."
-              className="max-h-32 min-h-[46px] flex-1 resize-none rounded-sm border border-[#1E3A8A] bg-[#1E3A8A] px-3.5 py-2.5 text-[15px] text-white caret-white placeholder:text-[#BFDBFE] focus:border-[#2563EB] focus:bg-[#1E3A8A] focus:outline-none dark:border-[#3B82F6]/70"
+              className="max-h-32 min-h-[46px] flex-1 resize-none rounded-sm border border-[#111111] bg-[#111111] px-3.5 py-2.5 text-[15px] text-white caret-white placeholder:text-[#A3A3A3] focus:border-[#525252] focus:bg-[#111111] focus:outline-none dark:border-[#404040] dark:bg-[#171717] dark:focus:border-[#FAFAFA] dark:focus:bg-[#171717]"
             />
             <button
               type="submit"
               disabled={!input.trim() || sending}
-              className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-sm border border-[#1E3A8A] bg-white px-4 text-sm font-semibold text-[#1E3A8A] transition-colors hover:bg-[#EFF6FF] hover:border-[#2563EB] disabled:border-[#CBD5E1] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8] disabled:cursor-not-allowed dark:border-[#60A5FA] dark:bg-[#111827] dark:text-[#93C5FD] dark:hover:bg-[#1E293B] dark:disabled:border-[#1F2937] dark:disabled:bg-[#111827] dark:disabled:text-[#475569]"
+              className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-sm border border-[#111111] bg-white px-4 text-sm font-semibold text-[#111111] transition-colors hover:bg-[#111111] hover:text-white disabled:border-[#D4D4D4] disabled:bg-[#FAFAFA] disabled:text-[#A3A3A3] disabled:cursor-not-allowed dark:border-[#FAFAFA] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] dark:hover:bg-[#FAFAFA] dark:hover:text-[#0A0A0A] dark:disabled:border-[#262626] dark:disabled:bg-[#141414] dark:disabled:text-[#525252]"
               aria-label="Send reply"
             >
               {sending ? (
