@@ -304,8 +304,9 @@ export function NewsletterChat() {
         </div>
       </div>
 
-      {/* Main Editorial Desk Transcript */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-8 pb-36 sm:px-6">
+      {/* Interview Body + Docked Composer (sits cleanly above SiteFooter with zero overlap) */}
+      <div className="flex flex-1 flex-col">
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-8 pb-10 sm:px-6">
         {chatMode === "fallback" && (
           <div className="mb-6 rounded-sm border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-2.5 text-xs text-[#1E3A8A]">
             {fallbackReason === "api_error" ? (
@@ -396,50 +397,51 @@ export function NewsletterChat() {
         )}
 
         <div ref={bottomRef} />
-      </main>
+        </main>
+
+        {/* Sticky Editorial Composer — sits cleanly on top of the bottom footer banner */}
+        <div className="sticky bottom-0 z-20 border-t border-[#DBEAFE] bg-white">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage(input);
+            }}
+            className="mx-auto flex max-w-3xl items-end gap-2.5 px-4 py-3.5 sm:px-6"
+          >
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  sendMessage(input);
+                }
+              }}
+              placeholder="Write your reply here (topics, weights, markets, sports teams, or email)..."
+              className="max-h-32 min-h-[46px] flex-1 resize-none rounded-sm border border-[#1E3A8A] bg-[#1E3A8A] px-3.5 py-2.5 text-[15px] text-white caret-white placeholder:text-[#BFDBFE] focus:border-[#2563EB] focus:bg-[#1E3A8A] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || sending}
+              className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-sm border border-[#1E3A8A] bg-white px-4 text-sm font-semibold text-[#1E3A8A] transition-colors hover:bg-[#EFF6FF] hover:border-[#2563EB] disabled:border-[#CBD5E1] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8] disabled:cursor-not-allowed"
+              aria-label="Send reply"
+            >
+              {sending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <span>Send</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
+          </form>
+        </div>
+      </div>
 
       <SiteFooter />
-
-      {/* Fixed Editorial Composer (Navy Blue Input + White Text) */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#DBEAFE] bg-white">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendMessage(input);
-          }}
-          className="mx-auto flex max-w-3xl items-end gap-2.5 px-4 py-3 sm:px-6"
-        >
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage(input);
-              }
-            }}
-            placeholder="Write your reply here (topics, weights, markets, sports teams, or email)..."
-            className="max-h-32 min-h-[46px] flex-1 resize-none rounded-sm border border-[#1E3A8A] bg-[#1E3A8A] px-3.5 py-2.5 text-[15px] text-white caret-white placeholder:text-[#BFDBFE] focus:border-[#2563EB] focus:bg-[#1E3A8A] focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={!input.trim() || sending}
-            className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-sm border border-[#1E3A8A] bg-white px-4 text-sm font-semibold text-[#1E3A8A] transition-colors hover:bg-[#EFF6FF] hover:border-[#2563EB] disabled:opacity-40"
-            aria-label="Send reply"
-          >
-            {sending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <>
-                <span>Send</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </>
-            )}
-          </button>
-        </form>
-      </div>
 
       {/* Drawers & Modals */}
       <BlueprintSheet

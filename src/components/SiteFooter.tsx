@@ -2,7 +2,7 @@ import { BrandCrest } from "./BrandCrest";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-16 border-t border-[#DBEAFE] bg-[#F8FAFC] text-[#475569]">
+    <footer className="border-t border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]">
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2.5">
