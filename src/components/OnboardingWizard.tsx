@@ -447,10 +447,10 @@ export function OnboardingWizard() {
                   <span
                     className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors ${
                       isActive
-                        ? "bg-[#2563EB] text-white shadow-[0_1px_2px_rgba(37,99,235,0.3)] dark:bg-[#3B82F6] dark:text-white"
+                        ? "bg-[#E5E5E5] text-[#111111] dark:bg-[#333333] dark:text-[#FAFAFA]"
                         : isDone
-                        ? "border border-[#2563EB]/35 text-[#2563EB] dark:border-[#3B82F6]/45 dark:text-[#60A5FA]"
-                        : "border border-[#D4D4D4] text-[#737373] dark:border-[#333333] dark:text-[#737373]"
+                        ? "border border-[#D4D4D4] text-[#525252] dark:border-[#404040] dark:text-[#A3A3A3]"
+                        : "border border-[#E5E5E5] text-[#A3A3A3] dark:border-[#262626] dark:text-[#525252]"
                     }`}
                   >
                     {isDone ? <Check className="h-3 w-3" /> : s.id}
@@ -491,12 +491,12 @@ export function OnboardingWizard() {
                 {currentStepMeta.short}
               </span>
               <span className="text-[#737373] dark:text-[#A3A3A3] tabular-nums">
-                Step <span className="font-semibold text-[#2563EB] dark:text-[#60A5FA]">{step}</span> of {STEPS.length}
+                Step <span className="font-semibold text-[#111111] dark:text-[#FAFAFA]">{step}</span> of {STEPS.length}
               </span>
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-[#EFEFEF] dark:bg-[#222222]">
               <div
-                className="h-full rounded-full bg-[#2563EB] transition-all duration-300 dark:bg-[#3B82F6]"
+                className="h-full rounded-full bg-[#A3A3A3] transition-all duration-300 dark:bg-[#737373]"
                 style={{ width: `${progressPct}%` }}
               />
             </div>

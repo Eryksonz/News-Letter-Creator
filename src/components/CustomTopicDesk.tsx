@@ -261,7 +261,7 @@ export function CustomTopicDesk({
                     {msg.content}
                   </div>
                 ) : (
-                  <div className="max-w-[94%] border-l-2 border-[#2563EB] pl-3.5 py-0.5 text-sm leading-relaxed text-[#262626] dark:border-[#3B82F6] dark:text-[#E5E5E5]">
+                  <div className="max-w-[94%] border-l-2 border-[#D4D4D4] pl-3.5 py-0.5 text-sm leading-relaxed text-[#262626] dark:border-[#404040] dark:text-[#E5E5E5]">
                     {msg.content}
                   </div>
                 )}
@@ -278,7 +278,7 @@ export function CustomTopicDesk({
 
           {lockedNotice && !sending && (
             <div className="flex items-center gap-2 rounded-md border border-[#E5E5E5] px-3 py-2 text-xs font-medium text-[#111111] dark:border-[#2E2E2E] dark:text-[#FAFAFA]">
-              <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-[#60A5FA]" />
+              <Check className="h-3.5 w-3.5 shrink-0 text-[#525252] dark:text-[#A3A3A3]" />
               <span>{lockedNotice}</span>
             </div>
           )}
