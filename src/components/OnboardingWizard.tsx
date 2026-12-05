@@ -27,7 +27,7 @@ import { ThemeToggle } from "./ThemeToggle";
 const DRAFT_STORAGE_KEY = "briefing_studio_onboarding_v2";
 
 const STEPS = [
-  { id: 1, short: "Topics", question: "What should we cover?", sub: "Pick any beats." },
+  { id: 1, short: "Topics", question: "What should we cover?", sub: "" },
   { id: 2, short: "Balance", question: "Set your balance.", sub: "Weights, region, and length." },
   { id: 3, short: "Markets", question: "Track any markets?", sub: "Optional header strip." },
   { id: 4, short: "Extras", question: "Any sports or culture?", sub: "Totally optional." },
@@ -454,9 +454,11 @@ export function OnboardingWizard() {
             <h1 className="font-serif text-3xl font-bold tracking-tight text-[#111111] dark:text-[#FAFAFA] sm:text-4xl">
               {currentStep.question}
             </h1>
-            <p className="text-sm text-[#737373] dark:text-[#A3A3A3]">
-              {currentStep.sub}
-            </p>
+            {currentStep.sub && (
+              <p className="text-sm text-[#737373] dark:text-[#A3A3A3]">
+                {currentStep.sub}
+              </p>
+            )}
           </div>
 
           {/* ================= STEP 1: TOPICS ================= */}
