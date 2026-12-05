@@ -422,7 +422,7 @@ export function OnboardingWizard() {
           {/* Desktop Quiet Stepper */}
           <nav
             aria-label="Onboarding progress"
-            className="hidden items-center gap-1 lg:flex"
+            className="hidden items-center gap-1.5 lg:flex"
           >
             {STEPS.map((s) => {
               const isActive = s.id === step;
@@ -434,28 +434,36 @@ export function OnboardingWizard() {
                   type="button"
                   disabled={!canClick}
                   onClick={() => canClick && goToStep(s.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium transition-colors ${
                     isActive
-                      ? "bg-[#F5F5F5] text-[#111111] dark:bg-[#1C1C1C] dark:text-[#FAFAFA]"
+                      ? "text-[#111111] dark:text-[#FAFAFA]"
                       : isDone
-                      ? "text-[#525252] hover:bg-[#FAFAFA] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:bg-[#161616] dark:hover:text-white"
+                      ? "text-[#525252] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
                       : canClick
                       ? "text-[#737373] hover:text-[#111111] dark:text-[#737373] dark:hover:text-[#D4D4D4]"
                       : "cursor-default text-[#A3A3A3] dark:text-[#525252]"
                   }`}
                 >
                   <span
-                    className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
+                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors ${
                       isActive
-                        ? "bg-[#111111] text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0A]"
+                        ? "bg-[#2563EB] text-white shadow-[0_1px_2px_rgba(37,99,235,0.3)] dark:bg-[#3B82F6] dark:text-white"
                         : isDone
-                        ? "bg-[#E5E5E5] text-[#111111] dark:bg-[#2E2E2E] dark:text-[#FAFAFA]"
+                        ? "border border-[#2563EB]/35 text-[#2563EB] dark:border-[#3B82F6]/45 dark:text-[#60A5FA]"
                         : "border border-[#D4D4D4] text-[#737373] dark:border-[#333333] dark:text-[#737373]"
                     }`}
                   >
-                    {isDone ? <Check className="h-2.5 w-2.5" /> : s.id}
+                    {isDone ? <Check className="h-3 w-3" /> : s.id}
                   </span>
-                  <span>{s.short}</span>
+                  <span
+                    className={
+                      isActive
+                        ? "font-semibold text-[#111111] dark:text-[#FAFAFA]"
+                        : undefined
+                    }
+                  >
+                    {s.short}
+                  </span>
                 </button>
               );
             })}
@@ -476,19 +484,19 @@ export function OnboardingWizard() {
         </div>
 
         {/* Mobile / Tablet Compact Progress Strip */}
-        <div className="border-t border-[#F0F0F0] bg-[#FAFAFA] px-4 py-2 dark:border-[#1F1F1F] dark:bg-[#0F0F0F] lg:hidden">
+        <div className="border-t border-[#F0F0F0] bg-white px-4 py-2 dark:border-[#1F1F1F] dark:bg-[#0A0A0A] lg:hidden">
           <div className="mx-auto max-w-2xl">
             <div className="mb-1.5 flex items-center justify-between text-xs">
               <span className="font-medium text-[#111111] dark:text-[#FAFAFA]">
                 {currentStepMeta.short}
               </span>
               <span className="text-[#737373] dark:text-[#A3A3A3] tabular-nums">
-                Step {step} of {STEPS.length}
+                Step <span className="font-semibold text-[#2563EB] dark:text-[#60A5FA]">{step}</span> of {STEPS.length}
               </span>
             </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-[#E5E5E5] dark:bg-[#262626]">
+            <div className="h-1 w-full overflow-hidden rounded-full bg-[#EFEFEF] dark:bg-[#222222]">
               <div
-                className="h-full rounded-full bg-[#111111] transition-all duration-300 dark:bg-[#FAFAFA]"
+                className="h-full rounded-full bg-[#2563EB] transition-all duration-300 dark:bg-[#3B82F6]"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -570,8 +578,8 @@ export function OnboardingWizard() {
                         aria-pressed={selected}
                         className={`group flex items-start justify-between gap-3 rounded-lg border p-3.5 text-left transition-all ${
                           selected
-                            ? "border-[#111111] bg-[#FAFAFA] ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#161616] dark:ring-[#FAFAFA]"
-                            : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#111111] dark:hover:border-[#525252]"
+                            ? "border-[#111111] bg-white ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#111111] dark:ring-[#FAFAFA]"
+                            : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#0A0A0A] dark:hover:border-[#525252]"
                         }`}
                       >
                         <div className="min-w-0">
@@ -728,8 +736,8 @@ export function OnboardingWizard() {
                           onClick={() => setReadLength(opt.minutes, opt.maxStories)}
                           className={`rounded-lg border p-3 text-left transition-all ${
                             active
-                              ? "border-[#111111] bg-[#FAFAFA] ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#161616] dark:ring-[#FAFAFA]"
-                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#111111] dark:hover:border-[#525252]"
+                              ? "border-[#111111] bg-white ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#111111] dark:ring-[#FAFAFA]"
+                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#0A0A0A] dark:hover:border-[#525252]"
                           }`}
                         >
                           <div className="text-xs font-semibold text-[#111111] dark:text-[#FAFAFA]">
@@ -778,8 +786,8 @@ export function OnboardingWizard() {
                           aria-pressed={active}
                           className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-all ${
                             active
-                              ? "border-[#111111] bg-[#FAFAFA] ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#181818] dark:ring-[#FAFAFA]"
-                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#141414] dark:hover:border-[#525252]"
+                              ? "border-[#111111] bg-white ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#111111] dark:ring-[#FAFAFA]"
+                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#0A0A0A] dark:hover:border-[#525252]"
                           }`}
                         >
                           <div className="min-w-0">
@@ -825,8 +833,8 @@ export function OnboardingWizard() {
                           aria-pressed={active}
                           className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-all ${
                             active
-                              ? "border-[#111111] bg-[#FAFAFA] ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#181818] dark:ring-[#FAFAFA]"
-                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#141414] dark:hover:border-[#525252]"
+                              ? "border-[#111111] bg-white ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#111111] dark:ring-[#FAFAFA]"
+                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#0A0A0A] dark:hover:border-[#525252]"
                           }`}
                         >
                           <div className="min-w-0">
@@ -869,8 +877,8 @@ export function OnboardingWizard() {
                         aria-pressed={active}
                         className={`flex items-start justify-between gap-3 rounded-lg border p-3.5 text-left transition-all ${
                           active
-                            ? "border-[#111111] bg-[#FAFAFA] ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#161616] dark:ring-[#FAFAFA]"
-                            : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#111111] dark:hover:border-[#525252]"
+                            ? "border-[#111111] bg-white ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#111111] dark:ring-[#FAFAFA]"
+                            : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#0A0A0A] dark:hover:border-[#525252]"
                         }`}
                       >
                         <div>
@@ -919,8 +927,8 @@ export function OnboardingWizard() {
                           aria-pressed={active}
                           className={`flex items-start justify-between gap-3 rounded-lg border p-3 text-left transition-all ${
                             active
-                              ? "border-[#111111] bg-[#FAFAFA] ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#161616] dark:ring-[#FAFAFA]"
-                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#141414] dark:hover:border-[#525252]"
+                              ? "border-[#111111] bg-white ring-1 ring-[#111111] dark:border-[#FAFAFA] dark:bg-[#111111] dark:ring-[#FAFAFA]"
+                              : "border-[#E5E5E5] bg-white hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#0A0A0A] dark:hover:border-[#525252]"
                           }`}
                         >
                           <div>
@@ -1009,7 +1017,7 @@ export function OnboardingWizard() {
                           key={team}
                           type="button"
                           onClick={() => addSportsTeam(team)}
-                          className="rounded-md border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 text-[11px] text-[#525252] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#262626] dark:bg-[#161616] dark:text-[#A3A3A3] dark:hover:border-[#FAFAFA] dark:hover:text-white"
+                          className="rounded-md border border-[#E5E5E5] bg-white px-2.5 py-1 text-[11px] text-[#525252] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#262626] dark:bg-transparent dark:text-[#A3A3A3] dark:hover:border-[#FAFAFA] dark:hover:text-white"
                         >
                           + {team}
                         </button>
@@ -1071,7 +1079,7 @@ export function OnboardingWizard() {
                     {profile.ignore.map((rule) => (
                       <span
                         key={rule}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] px-2.5 py-1 text-xs text-[#404040] dark:border-[#2E2E2E] dark:bg-[#181818] dark:text-[#D4D4D4]"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-white px-2.5 py-1 text-xs text-[#404040] dark:border-[#2E2E2E] dark:bg-transparent dark:text-[#D4D4D4]"
                       >
                         <span>{rule}</span>
                         <button

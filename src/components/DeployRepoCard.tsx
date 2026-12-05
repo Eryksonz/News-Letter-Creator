@@ -195,7 +195,7 @@ export function DeployRepoCard({
 
   if (result) {
     return (
-      <section className="rounded-lg border border-[#111111] bg-[#FAFAFA] p-5 dark:border-[#FAFAFA] dark:bg-[#141414]">
+      <section className="rounded-lg border border-[#111111] bg-white p-5 dark:border-[#FAFAFA] dark:bg-[#0F0F0F]">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#111111] text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0A]">
             <Check className="h-3.5 w-3.5" />
@@ -255,9 +255,9 @@ export function DeployRepoCard({
   }
 
   return (
-    <section className="space-y-5 rounded-lg border border-[#E5E5E5] bg-white p-4 sm:p-6 dark:border-[#262626] dark:bg-[#111111]">
+    <section className="space-y-5 rounded-lg border border-[#E5E5E5] bg-white p-4 sm:p-6 dark:border-[#262626] dark:bg-[#0F0F0F]">
       {/* Security & Architecture Note */}
-      <div className="flex items-start gap-2.5 rounded-md border border-[#EFEFEF] bg-[#FAFAFA] px-3.5 py-2.5 text-xs text-[#525252] dark:border-[#222222] dark:bg-[#161616] dark:text-[#A3A3A3]">
+      <div className="flex items-start gap-2.5 border-b border-[#EFEFEF] pb-4 text-xs text-[#525252] dark:border-[#222222] dark:text-[#A3A3A3]">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#111111] dark:text-[#FAFAFA]" />
         <p className="leading-relaxed">
           Your newsletter runs privately on <strong className="font-medium text-[#111111] dark:text-[#FAFAFA]">your own GitHub account</strong> at $0/month. API keys are sealed with GitHub&apos;s public key directly into your repo&apos;s Actions Secrets and never stored on our server.
@@ -296,7 +296,7 @@ export function DeployRepoCard({
         {ghLoading ? (
           <Loader2 className="h-4 w-4 animate-spin text-[#737373]" />
         ) : ghUser ? (
-          <div className="inline-flex items-center justify-between gap-2.5 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-1.5 dark:border-[#2E2E2E] dark:bg-[#181818] sm:justify-start">
+          <div className="inline-flex items-center justify-between gap-2.5 rounded-md border border-[#E5E5E5] bg-white px-3 py-1.5 dark:border-[#2E2E2E] dark:bg-transparent sm:justify-start">
             <div className="flex items-center gap-2">
               {ghUser.avatarUrl && (
                 // eslint-disable-next-line @next/next/no-img-element

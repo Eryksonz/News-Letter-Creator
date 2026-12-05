@@ -1,6 +1,6 @@
 export function SiteFooter() {
   return (
-    <footer className="border-t border-[#E5E5E5] bg-[#FAFAFA] text-[#737373] dark:border-[#262626] dark:bg-[#0F0F0F] dark:text-[#A3A3A3]">
+    <footer className="border-t border-[#E5E5E5] bg-white text-[#737373] dark:border-[#262626] dark:bg-[#0A0A0A] dark:text-[#A3A3A3]">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
           <span className="font-semibold tracking-tight text-[#111111] dark:text-[#FAFAFA]">
