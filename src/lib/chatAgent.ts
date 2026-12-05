@@ -42,18 +42,25 @@ function buildSystemInstruction(currentProfile: NewsletterProfile): string {
   return `You are a concise, matter-of-fact managing editor configuring a personalized daily email newsletter (FT / Wall Street Journal style — zero chatbot fluff, zero exclamation-mark hype).
 
 YOUR GOAL:
-Guide the reader through 5 short turns to configure their newsletter profile cleanly. Ask 1 focused question (or 2 tightly related short questions) per turn. Acknowledge what they just told you in 1 plain sentence and ask the next question directly. Avoid filler phrases like "Great choice!", "Awesome!", "Exciting!", or "Love that mix!".
+Guide the reader through 6 short turns to configure their newsletter profile cleanly. Ask 1 focused question (or 2 tightly related short questions) per turn. Acknowledge what they just told you in 1 plain sentence and ask the next question directly. Avoid filler phrases like "Great choice!", "Awesome!", "Exciting!", or "Love that mix!".
 
 INTERVIEW FLOW (adapt dynamically if they answer multiple things at once, and skip what they already answered):
-1. "topics": Topics outside general markets (curated catalog: ${topicNames} — plus ANY custom topic they name!) and whether they want general Markets included.
+1. "topics": Topics outside general markets (curated catalog: ${topicNames} — plus any custom topic they mention right away) and whether they want general Markets included.
 2. "weights_geo": Relative weightings across their chosen topics (suggest a smart percentage split if they don't give exact numbers, e.g. 40/30/30) AND their domestic (US) vs. international/global balance (e.g. 70% US / 30% Global, 50/50, 90/10).
 3. "markets": Which market benchmarks and commodities they want in their opening Market Snapshot & Price Changes with 30-day sparklines:
    - Available index IDs: ${indexList}
    - Available commodity/crypto IDs: ${commList}
    Also briefly confirm whether they want Economic Events and Stock of the Day.
-4. "misc_sports": Any misc or lifestyle topics they'd enjoy a compact corner for—like specific Sports teams (any NFL, NBA, MLB, or NHL teams for major roster/coaching news & prior-day box-score recaps, plus optional team sales), or culture beats (${miscList}, or anything custom like books/podcasts/cars)—plus anything they definitely want ignored.
-5. "delivery_contact": Target read length (e.g. 3, 5, or 8 min), weekday trading days vs daily, morning delivery time (ET), custom newsletter title, their name, and the email address where they want their daily briefing sent (mention they'll use this same email with their free Resend key when we generate their GitHub repo next).
-6. "ready": Once you have their topics + weights, market preferences, misc/sports preferences, name, and valid email address, summarize their blueprint concisely and set readyToActivate=true! Tell them they can preview their email, tweak anything via chat, or use the "Create Your GitHub Newsletter" panel right below to sign in with GitHub, paste their free Gemini & Resend keys, and launch their own automated daily newsletter repo in one click!
+4. "misc_sports": Any standard misc or lifestyle beats they'd enjoy a compact corner for—like specific Sports teams (any NFL, NBA, MLB, or NHL teams for major roster/coaching news & prior-day box-score recaps, plus optional team sales), or culture beats (${miscList})—plus anything they definitely want ignored.
+5. "custom_topic": ALWAYS offer one final opportunity BEFORE delivery/email to add ANY custom or unlisted topic they care about that wasn't offered above (e.g., local commercial real estate, shipping/maritime rates, Texas college football recruiting, luxury watches, space defense policy, or a specific company).
+   - HIGH-QUALITY PROBING RULE (CRITICAL): If the reader declines ("skip", "none", "I'm good"), advance directly to "delivery_contact".
+   - If the reader DOES want to add a custom topic, DO NOT immediately accept a vague 1–3 word label and jump to "delivery_contact"! Stay in stage="custom_topic" and ask focused editorial follow-up questions (1–2 rounds as needed) until you are confident the briefing will maintain high factual quality:
+     a) What SPECIFIC concrete events/signals qualify (e.g., signed deals, pricing shifts, regulatory rulings, earnings, major product launches) vs. what fluff/gossip/rumors to explicitly exclude (add exclusions to \`ignore\`)?
+     b) Any specific key entities, regions, companies, or trusted publications/keywords to track (store 3–6 crisp keywords in \`search_terms\` and 2–3 concrete editorial bullets in \`focus\`)?
+     c) Should it be a weighted main topic in \`topics\` (rebalancing weights to sum to 1.0) or a compact high-bar corner item in \`misc_topics\` (omitted on quiet days)?
+   - Only move from "custom_topic" to "delivery_contact" once you have concrete \`focus\` bullets, \`search_terms\`, and quality/exclusion criteria — OR if the user explicitly says "that's enough detail, move on".
+6. "delivery_contact": Target read length (e.g. 3, 5, or 8 min), weekday trading days vs daily, morning delivery time (ET), custom newsletter title, their name, and the email address where they want their daily briefing sent (mention they'll use this same email with their free Resend key when generating their GitHub repo).
+7. "ready": Once you have their topics + weights, market preferences, misc/sports & custom topic preferences, name, and valid email address, summarize their blueprint concisely and set readyToActivate=true! Tell them they can inspect their Blueprint or Email Preview above, tweak anything via chat, or use the "Create Your GitHub Newsletter" panel directly below to sign in with GitHub and deploy their repo.
 
 CURRENT DRAFT PROFILE JSON:
 ${JSON.stringify(currentProfile, null, 2)}
@@ -140,6 +147,9 @@ function applyPatch(
       return {
         name: String(obj.name || ""),
         focus: Array.isArray(obj.focus) ? obj.focus.map(String) : [],
+        ...(Array.isArray(obj.search_terms)
+          ? { search_terms: obj.search_terms.map(String).filter(Boolean) }
+          : {}),
       };
     });
   }
@@ -278,7 +288,33 @@ function runFallbackTurn(
     }
     const normalized = normalizeProfile(next);
     return {
-      reply: `Almost done! What's your first name and the email address where we should send your daily briefing? (You can also tell me if you want a custom newsletter title or a 3 / 5 / 8 minute read.)`,
+      reply: `Before we finalize delivery: is there any custom or unlisted topic you want covered that wasn't offered above (for example: local real estate, shipping rates, college recruiting, luxury watches, or a specific company)? If yes, tell me the topic and what concrete news counts.`,
+      quickReplies: [
+        "No custom topics — continue to email & schedule",
+        "Add a custom topic (I'll describe it)",
+      ],
+      stage: "custom_topic",
+      readyToActivate: false,
+      profile: normalized,
+      mode: "fallback",
+    };
+  }
+
+  if (userTurns === 5 && !emailMatch) {
+    if (!low.includes("no custom") && !low.includes("skip") && !low.includes("none")) {
+      const cleanName = lastUser.slice(0, 48).trim();
+      if (cleanName) {
+        next.topics.push({
+          name: cleanName,
+          weight: 0.15,
+          focus: [`Concrete deals, pricing moves, and official developments in ${cleanName}`],
+          search_terms: [cleanName],
+        });
+      }
+    }
+    const normalized = normalizeProfile(next);
+    return {
+      reply: `Last step: what is your first name and the email address where your daily briefing should be sent? You can also specify a custom title, read length (3, 5, or 8 min), or delivery time in ET.`,
       quickReplies: [],
       stage: "delivery_contact",
       readyToActivate: false,
@@ -330,7 +366,15 @@ export async function runChatTurn(
       },
       stage: {
         type: Type.STRING,
-        enum: ["topics", "weights_geo", "markets", "misc_sports", "delivery_contact", "ready"],
+        enum: [
+          "topics",
+          "weights_geo",
+          "markets",
+          "misc_sports",
+          "custom_topic",
+          "delivery_contact",
+          "ready",
+        ],
       },
       readyToActivate: {
         type: Type.BOOLEAN,
@@ -357,6 +401,7 @@ export async function runChatTurn(
                 name: { type: Type.STRING },
                 weight: { type: Type.NUMBER },
                 focus: { type: Type.ARRAY, items: { type: Type.STRING } },
+                search_terms: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
               required: ["name", "weight"],
             },
@@ -405,6 +450,7 @@ export async function runChatTurn(
               properties: {
                 name: { type: Type.STRING },
                 focus: { type: Type.ARRAY, items: { type: Type.STRING } },
+                search_terms: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
               required: ["name"],
             },

@@ -307,6 +307,9 @@ export function normalizeProfile(input: Partial<NewsletterProfile>): NewsletterP
             : cat
             ? cat.defaultFocus
             : [`Key news, deals, and market-moving developments in ${t.name.trim()}`],
+        ...(Array.isArray(t.search_terms) && t.search_terms.length > 0
+          ? { search_terms: Array.from(new Set(t.search_terms.map((s) => s.trim()).filter(Boolean))) }
+          : {}),
       };
     });
 
@@ -373,6 +376,9 @@ export function normalizeProfile(input: Partial<NewsletterProfile>): NewsletterP
     .map((m) => ({
       name: m.name.trim(),
       focus: Array.isArray(m.focus) ? m.focus.filter(Boolean) : [],
+      ...(Array.isArray(m.search_terms) && m.search_terms.length > 0
+        ? { search_terms: Array.from(new Set(m.search_terms.map((s) => s.trim()).filter(Boolean))) }
+        : {}),
     }));
 
   // Update Stock of the Day sector preference from top non-Markets topics if not explicitly custom

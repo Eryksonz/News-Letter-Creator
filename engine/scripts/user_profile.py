@@ -183,6 +183,7 @@ def profile_from_dict(
             "name": str(t.get("name", "General")).strip(),
             "weight": norm_w,
             "focus": list(t.get("focus", [])),
+            "search_terms": list(t.get("search_terms", [])),
         })
 
     # Normalize misc topics
@@ -190,11 +191,12 @@ def profile_from_dict(
     misc_list: list[dict[str, Any]] = []
     for m in raw_misc:
         if isinstance(m, str) and m.strip():
-            misc_list.append({"name": m.strip(), "focus": []})
+            misc_list.append({"name": m.strip(), "focus": [], "search_terms": []})
         elif isinstance(m, dict) and str(m.get("name", "")).strip():
             misc_list.append({
                 "name": str(m["name"]).strip(),
                 "focus": list(m.get("focus", [])),
+                "search_terms": list(m.get("search_terms", [])),
             })
 
     title = (

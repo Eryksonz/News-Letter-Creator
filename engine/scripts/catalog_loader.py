@@ -71,31 +71,54 @@ def _canonical_misc_key(name: str, catalog_misc: dict[str, Any]) -> str | None:
     return None
 
 
-def build_custom_topic_feed(topic_name: str, focus_terms: list[str] | None = None) -> dict[str, Any]:
-    """Generate a vetted-outlet Google News RSS feed for an arbitrary custom topic."""
-    terms = [topic_name.strip()]
-    if focus_terms:
-        # Take up to 2 short focus phrases
-        for ft in focus_terms[:2]:
-            clean = ft.strip()[:60]
-            if clean and clean.lower() != topic_name.strip().lower():
-                terms.append(clean)
-    topic_q = f'"{topic_name.strip()}"'
-    q = quote_plus(f"{VETTED_OUTLETS_QUERY} {topic_q} when:1d")
-    slug = "".join(c if c.isalnum() else "_" for c in topic_name.lower()).strip("_") or "custom"
-    return {
-        "name": f"{topic_name.strip()} (vetted)",
-        "url": f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en",
+def build_custom_topic_feeds(
+    topic_name: str,
+    focus_terms: list[str] | None = None,
+    search_terms: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Generate vetted-outlet + precision keyword RSS feeds for a custom topic."""
+    clean_name = topic_name.strip()
+    slug = "".join(c if c.isalnum() else "_" for c in clean_name.lower()).strip("_") or "custom"
+    kws = [k.strip() for k in (search_terms or []) if k and k.strip()][:5]
+
+    feeds: list[dict[str, Any]] = []
+    # 1. Vetted major financial/news outlets query
+    if kws:
+        or_clause = " OR ".join(f'"{k}"' if " " in k else k for k in kws[:4])
+        vetted_q = quote_plus(f'{VETTED_OUTLETS_QUERY} ("{clean_name}" OR {or_clause}) when:2d')
+    else:
+        vetted_q = quote_plus(f'{VETTED_OUTLETS_QUERY} "{clean_name}" when:2d')
+    feeds.append({
+        "name": f"{clean_name} (vetted)",
+        "url": f"https://news.google.com/rss/search?q={vetted_q}&hl=en-US&gl=US&ceid=US:en",
         "category": f"topic_{slug}",
         "tier": 2,
-    }
+    })
+
+    # 2. Niche/trade precision query combining topic name + user-specified entities/keywords
+    if kws:
+        or_clause = " OR ".join(f'"{k}"' if " " in k else k for k in kws[:4])
+        niche_q = quote_plus(f'"{clean_name}" ({or_clause}) when:2d')
+        feeds.append({
+            "name": f"{clean_name} (focused)",
+            "url": f"https://news.google.com/rss/search?q={niche_q}&hl=en-US&gl=US&ceid=US:en",
+            "category": f"topic_{slug}",
+            "tier": 2,
+        })
+    return feeds
 
 
-def build_custom_misc_feed(misc_name: str) -> dict[str, Any]:
-    q = quote_plus(f'{MISC_VETTED_QUERY} "{misc_name.strip()}" when:2d')
-    slug = "".join(c if c.isalnum() else "_" for c in misc_name.lower()).strip("_") or "misc"
+def build_custom_misc_feed(misc_name: str, search_terms: list[str] | None = None) -> dict[str, Any]:
+    clean_name = misc_name.strip()
+    kws = [k.strip() for k in (search_terms or []) if k and k.strip()][:4]
+    if kws:
+        or_clause = " OR ".join(f'"{k}"' if " " in k else k for k in kws)
+        q = quote_plus(f'"{clean_name}" ({or_clause}) when:2d')
+    else:
+        q = quote_plus(f'{MISC_VETTED_QUERY} "{clean_name}" when:2d')
+    slug = "".join(c if c.isalnum() else "_" for c in clean_name.lower()).strip("_") or "misc"
     return {
-        "name": f"{misc_name.strip()} (misc)",
+        "name": f"{clean_name} (misc)",
         "url": f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en",
         "category": f"misc_{slug}",
         "tier": 2,
@@ -153,7 +176,12 @@ def build_runtime_manifest(users: list[Any]) -> dict[str, Any]:
                 for f in cat_topics[canon].get("feeds", []):
                     _add_feed(f)
             else:
-                _add_feed(build_custom_topic_feed(tname, t.get("focus", [])))
+                for cf in build_custom_topic_feeds(
+                    tname,
+                    t.get("focus", []),
+                    t.get("search_terms", []),
+                ):
+                    _add_feed(cf)
 
         # 2. Market assets (indexes + commodities)
         for token in u.selected_indexes + u.selected_commodities:
@@ -202,7 +230,8 @@ def build_runtime_manifest(users: list[Any]) -> dict[str, Any]:
                 for f in cat_misc[canon_m].get("feeds", []):
                     _add_feed(f)
             else:
-                _add_feed(build_custom_misc_feed(mname))
+                search_terms = m.get("search_terms", []) if isinstance(m, dict) else []
+                _add_feed(build_custom_misc_feed(mname, search_terms))
 
     # Preserve catalog ordering for market assets
     ordered_assets = [

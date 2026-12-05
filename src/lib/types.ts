@@ -2,11 +2,13 @@ export interface TopicPreference {
   name: string;
   weight: number; // 0..1, normalized to sum to 1.0
   focus: string[];
+  search_terms?: string[];
 }
 
 export interface MiscTopicPreference {
   name: string;
   focus: string[];
+  search_terms?: string[];
 }
 
 export type SectionKey =
@@ -116,6 +118,7 @@ export type InterviewStage =
   | "weights_geo"
   | "markets"
   | "misc_sports"
+  | "custom_topic"
   | "delivery_contact"
   | "ready";
 
