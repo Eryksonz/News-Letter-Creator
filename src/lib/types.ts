@@ -132,3 +132,32 @@ export interface ChatTurnResponse {
   fallbackReason?: "missing_key" | "api_error";
   modelUsed?: string;
 }
+
+export interface StoryItem {
+  id: string;
+  title: string;
+  summary: string;
+  analysis?: string;
+  link: string;
+  source: string;
+  topic: string;
+  category: "core" | "misc" | "sports" | "custom";
+  region: "US" | "GLOBAL";
+  publishedAt: string;
+  tier: 1 | 2 | 3;
+  score: number;
+  qualityScore?: number;
+  matchReasons: string[];
+  isLive: boolean;
+}
+
+export interface StoryFeedResponse {
+  editionStories: StoryItem[];
+  moreStories: StoryItem[];
+  miscStories: StoryItem[];
+  fetchedAt: string;
+  liveSourceCount: number;
+  mode: "live" | "mixed" | "curated";
+  aiCurated?: boolean;
+  filteredOutCount?: number;
+}

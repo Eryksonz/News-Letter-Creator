@@ -1,5 +1,5 @@
 import { MARKET_ASSETS } from "./catalog";
-import type { NewsletterProfile } from "./types";
+import type { NewsletterProfile, StoryItem } from "./types";
 
 const NAVY = "#1e3a8a";
 const BLUE = "#2563eb";
@@ -155,7 +155,12 @@ const SAMPLE_STORIES_BY_TOPIC: Record<
 
 export function renderPreviewNewsletterHtml(
   profile: NewsletterProfile,
-  manageUrl?: string
+  manageUrl?: string,
+  liveContent?: {
+    editionStories?: StoryItem[];
+    miscStories?: StoryItem[];
+    moreStories?: StoryItem[];
+  }
 ): string {
   const dateLabel = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -255,41 +260,71 @@ export function renderPreviewNewsletterHtml(
       </div>`;
   }
 
-  // 4. Top Stories weighted according to user's topics
+  // 4. Top Stories weighted according to user's topics (uses live stories when provided)
   let storiesHtml = "";
   if (secSet.has("stories")) {
-    const maxStories = Math.min(profile.format.stories.max, Math.max(2, profile.topics.length));
-    const allocatedTopics: string[] = [];
-    const sortedTopics = [...profile.topics].sort((a, b) => b.weight - a.weight);
-    for (const t of sortedTopics) {
-      const slots = Math.max(1, Math.round(t.weight * maxStories));
-      for (let i = 0; i < slots && allocatedTopics.length < maxStories; i++) {
-        allocatedTopics.push(t.name);
+    const liveStories = liveContent?.editionStories || [];
+    if (liveStories.length > 0) {
+      const storyCards = liveStories.map((story) => {
+        const weightPct = Math.round(
+          (profile.topics.find((t) => t.name.toLowerCase() === story.topic.toLowerCase())?.weight || 0) * 100
+        );
+        const weightLabel = weightPct > 0 ? ` (${weightPct}% weight)` : "";
+        const titleHtml = story.link
+          ? `<a class="txt-main" href="${esc(story.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(story.title)}</a>`
+          : esc(story.title);
+        const analysisHtml = story.analysis
+          ? `<div class="txt-sub blue-rule" style="font-size:14px;line-height:1.6;color:${SLATE_700};padding-left:11px;border-left:2px solid ${BLUE};">
+              <strong class="txt-main" style="color:${SLATE_900};">Analysis:</strong> ${esc(story.analysis)}
+            </div>`
+          : `<div class="txt-muted" style="font-size:12px;color:${SLATE_500};">
+              <a class="link-blue" href="${esc(story.link)}" target="_blank" rel="noopener noreferrer" style="color:${BLUE};text-decoration:none;font-weight:600;">Read full article at ${esc(story.source)} &rarr;</a>
+            </div>`;
+
+        return `<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid ${SLATE_200};">
+          <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">
+            ${esc(story.topic)}${weightLabel} <span class="txt-muted" style="color:${SLATE_500};font-weight:500;">· ${story.region} · ${esc(story.source)}</span>
+          </div>
+          <div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:${SLATE_900};margin-bottom:6px;">${titleHtml}</div>
+          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};margin-bottom:7px;">${esc(story.summary)}</div>
+          ${analysisHtml}
+        </div>`;
+      });
+      storiesHtml = sectionHeading("Top Stories", topM()) + storyCards.join("");
+    } else {
+      const maxStories = Math.min(profile.format.stories.max, Math.max(2, profile.topics.length));
+      const allocatedTopics: string[] = [];
+      const sortedTopics = [...profile.topics].sort((a, b) => b.weight - a.weight);
+      for (const t of sortedTopics) {
+        const slots = Math.max(1, Math.round(t.weight * maxStories));
+        for (let i = 0; i < slots && allocatedTopics.length < maxStories; i++) {
+          allocatedTopics.push(t.name);
+        }
       }
+      const storyCards = allocatedTopics.slice(0, maxStories).map((topicName, idx) => {
+        const sample = SAMPLE_STORIES_BY_TOPIC[topicName] || {
+          headline: `Major ${topicName} development tailored to your briefing`,
+          summary: `Your live daily edition pulls vetted ${topicName} reporting, ranks it by your ${Math.round((profile.topics.find((t) => t.name === topicName)?.weight || 0.25) * 100)}% weighting, and strips out rumors and fluff.`,
+          analysis: `Each story pairs a crisp 2-3 sentence factual summary with a 4-5 sentence analysis explaining why it happened, the underlying mechanism, and second-order knock-on effects—fact-checked against live source text.`,
+          source: "Vetted Outlet",
+          region: idx === allocatedTopics.length - 1 && profile.geography.global >= 0.25 ? "GLOBAL" : "US",
+        };
+        const weightPct = Math.round(
+          (profile.topics.find((t) => t.name === topicName)?.weight || 0) * 100
+        );
+        return `<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid ${SLATE_200};">
+          <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">
+            ${esc(topicName)} (${weightPct}% weight) <span class="txt-muted" style="color:${SLATE_500};font-weight:500;">· ${sample.region} · ${esc(sample.source)}</span>
+          </div>
+          <div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:${SLATE_900};margin-bottom:6px;">${esc(sample.headline)}</div>
+          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};margin-bottom:7px;">${esc(sample.summary)}</div>
+          <div class="txt-sub blue-rule" style="font-size:14px;line-height:1.6;color:${SLATE_700};padding-left:11px;border-left:2px solid ${BLUE};">
+            <strong class="txt-main" style="color:${SLATE_900};">Analysis:</strong> ${esc(sample.analysis)}
+          </div>
+        </div>`;
+      });
+      storiesHtml = sectionHeading("Top Stories", topM()) + storyCards.join("");
     }
-    const storyCards = allocatedTopics.slice(0, maxStories).map((topicName, idx) => {
-      const sample = SAMPLE_STORIES_BY_TOPIC[topicName] || {
-        headline: `Major ${topicName} development tailored to your briefing`,
-        summary: `Your live daily edition pulls vetted ${topicName} reporting, ranks it by your ${Math.round((profile.topics.find((t) => t.name === topicName)?.weight || 0.25) * 100)}% weighting, and strips out rumors and fluff.`,
-        analysis: `Each story pairs a crisp 2-3 sentence factual summary with a 4-5 sentence analysis explaining why it happened, the underlying mechanism, and second-order knock-on effects—fact-checked against live source text.`,
-        source: "Vetted Outlet",
-        region: idx === allocatedTopics.length - 1 && profile.geography.global >= 0.25 ? "GLOBAL" : "US",
-      };
-      const weightPct = Math.round(
-        (profile.topics.find((t) => t.name === topicName)?.weight || 0) * 100
-      );
-      return `<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid ${SLATE_200};">
-        <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">
-          ${esc(topicName)} (${weightPct}% weight) <span class="txt-muted" style="color:${SLATE_500};font-weight:500;">· ${sample.region} · ${esc(sample.source)}</span>
-        </div>
-        <div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:${SLATE_900};margin-bottom:6px;">${esc(sample.headline)}</div>
-        <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};margin-bottom:7px;">${esc(sample.summary)}</div>
-        <div class="txt-sub blue-rule" style="font-size:14px;line-height:1.6;color:${SLATE_700};padding-left:11px;border-left:2px solid ${BLUE};">
-          <strong class="txt-main" style="color:${SLATE_900};">Analysis:</strong> ${esc(sample.analysis)}
-        </div>
-      </div>`;
-    });
-    storiesHtml = sectionHeading("Top Stories", topM()) + storyCards.join("");
   }
 
   // 5. Stock of the Day
@@ -306,35 +341,83 @@ export function renderPreviewNewsletterHtml(
 
   // 6. Sports
   let sportsHtml = "";
+  const liveSports = (liveContent?.miscStories || []).filter((s) => s.category === "sports");
   if (secSet.has("sports") && (profile.sports.teams.length > 0 || profile.sports.include_team_sales)) {
     const teamsLabel = profile.sports.teams.join(", ");
+    const liveSportsItems = liveSports
+      .slice(0, 3)
+      .map(
+        (s) =>
+          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${SLATE_200};">
+            <div class="accent-lbl" style="font-size:11px;font-weight:700;color:${NAVY};text-transform:uppercase;letter-spacing:0.05em;">${esc(s.topic)} · ${esc(s.source)}</div>
+            <div style="font-size:14px;font-weight:700;margin-top:2px;"><a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(s.title)}</a></div>
+          </div>`
+      )
+      .join("");
     sportsHtml =
       sectionHeading("Sports", topM()) +
-      `<div style="padding:8px 0;">
-        ${
-          teamsLabel
-            ? `<div class="accent-lbl" style="font-size:11px;font-weight:700;color:${NAVY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Following: ${esc(teamsLabel)}</div>
-               <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};">Includes major roster signings, trades, and coaching changes—plus ${profile.sports.include_game_recaps ? "concise prior-day box-score game recaps whenever your teams played yesterday." : "zero routine game clutter."}</div>`
-            : ""
-        }
-        ${
-          profile.sports.include_team_sales
-            ? `<div class="txt-sub" style="font-size:13px;color:${SLATE_700};margin-top:6px;">Also tracking major NFL/NBA/MLB/NHL ownership &amp; team sales.</div>`
-            : ""
-        }
-      </div>`;
+      (liveSportsItems ||
+        `<div style="padding:8px 0;">
+          ${
+            teamsLabel
+              ? `<div class="accent-lbl" style="font-size:11px;font-weight:700;color:${NAVY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Following: ${esc(teamsLabel)}</div>
+                 <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};">Includes major roster signings, trades, and coaching changes—plus ${profile.sports.include_game_recaps ? "concise prior-day box-score game recaps whenever your teams played yesterday." : "zero routine game clutter."}</div>`
+              : ""
+          }
+          ${
+            profile.sports.include_team_sales
+              ? `<div class="txt-sub" style="font-size:13px;color:${SLATE_700};margin-top:6px;">Also tracking major NFL/NBA/MLB/NHL ownership &amp; team sales.</div>`
+              : ""
+          }
+        </div>`);
   }
 
   // 7. Misc & Culture
   let miscHtml = "";
+  const liveMisc = (liveContent?.miscStories || []).filter((s) => s.category === "misc");
   if (secSet.has("misc") && profile.misc_topics.length > 0) {
     const chips = profile.misc_topics.map((m) => m.name).join(" · ");
+    const liveMiscItems = liveMisc
+      .slice(0, 3)
+      .map(
+        (s) =>
+          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${SLATE_200};">
+            <div class="link-blue" style="font-size:11px;font-weight:700;color:${BLUE};text-transform:uppercase;letter-spacing:0.05em;">${esc(s.topic)} · ${esc(s.source)}</div>
+            <div style="font-size:14px;font-weight:700;margin-top:2px;"><a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(s.title)}</a></div>
+          </div>`
+      )
+      .join("");
     miscHtml =
       sectionHeading("Culture & Interests", topM()) +
-      `<div style="padding:8px 0;">
-        <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">${esc(chips)}</div>
-        <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};">Curated highlights on major releases, tours, box-office milestones, and notable developments across ${esc(chips)}—always filtered to skip clickbait and gossip.</div>
-      </div>`;
+      (liveMiscItems ||
+        `<div style="padding:8px 0;">
+          <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">${esc(chips)}</div>
+          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};">Curated highlights on major releases, tours, box-office milestones, and notable developments across ${esc(chips)}—always filtered to skip clickbait and gossip.</div>
+        </div>`);
+  }
+
+  // 8. More Stories For You (optional bonus links when live stories exist)
+  let moreHtml = "";
+  const extraStories = (liveContent?.moreStories || []).slice(0, 4);
+  if (extraStories.length > 0) {
+    const rows = extraStories
+      .map(
+        (s) =>
+          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${SLATE_200};">
+            <span class="link-blue" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};">${esc(s.topic)}</span>
+            <span class="txt-muted" style="font-size:11px;color:${SLATE_500};"> · ${esc(s.source)}</span>
+            <div style="font-size:13px;font-weight:600;margin-top:2px;line-height:1.4;">
+              <a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(s.title)} &rarr;</a>
+            </div>
+            ${
+              s.analysis
+                ? `<div class="txt-sub" style="font-size:12px;line-height:1.5;color:${SLATE_700};margin-top:3px;"><strong class="txt-main" style="color:${SLATE_900};">Insight:</strong> ${esc(s.analysis)}</div>`
+                : ""
+            }
+          </div>`
+      )
+      .join("");
+    moreHtml = sectionHeading("More Stories For You", topM()) + rows;
   }
 
   const manageFooter = manageUrl
@@ -388,6 +471,7 @@ export function renderPreviewNewsletterHtml(
               ${stockHtml}
               ${sportsHtml}
               ${miscHtml}
+              ${moreHtml}
               <div class="txt-muted row-bdr" style="margin-top:26px;padding-top:12px;border-top:1px solid ${SLATE_200};font-size:11px;color:${SLATE_500};">
                 Delivered ${profile.delivery.weekdays_only ? "on US trading days" : "daily"} at ${esc(profile.delivery.time_et)} ET.${manageFooter}
               </div>
