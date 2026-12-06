@@ -34,12 +34,28 @@ else:
     assets = cfg.get("market_data", {}).get("assets", [])
 NY_TZ = pytz.timezone("America/New_York")
 
-PALETTE_BLUE = "#3b82f6"
-PALETTE_FILL = "#3b82f6"
-PALETTE_GRID = "#cbd5e1"
-PALETTE_AXIS = "#718096"  # Balanced mid-slate: high contrast on both white (light mode) and dark (#121212) email backgrounds
-PALETTE_MUTED = "#64748b"
-PALETTE_DARK = "#0f172a"
+# Website-matched neutral monochrome palette: balanced mid-neutral (#737373) stays
+# crisp on both light (#ffffff) and dark (#111111) transparent email backgrounds.
+# Directional under-curve shading uses low-saturation matte green / matte red (no neon).
+PALETTE_LINE = "#737373"
+PALETTE_FILL = "#737373"
+PALETTE_FILL_UP = "#4b7a5a"    # matte sage/forest green
+PALETTE_FILL_DOWN = "#9b4d4d"  # matte dusty terracotta/brick red
+PALETTE_GRID = "#d4d4d4"
+PALETTE_AXIS = "#737373"
+PALETTE_MUTED = "#737373"
+PALETTE_DARK = "#111111"
+
+
+def _directional_fill(vals) -> tuple[str, float]:
+    """Return (hex_color, alpha) for matte under-curve shading based on period direction."""
+    if len(vals) >= 2:
+        delta = float(vals[-1]) - float(vals[0])
+        if delta > 0:
+            return PALETTE_FILL_UP, 0.20
+        if delta < 0:
+            return PALETTE_FILL_DOWN, 0.20
+    return PALETTE_FILL, 0.14
 
 
 def get_recent_close(ticker, ref_date, days=30):
@@ -65,9 +81,10 @@ def save_sparkline(ticker, series):
     vals = series.values.astype(float)
     ymin, ymax = float(vals.min()), float(vals.max())
     pad = max((ymax - ymin) * 0.12, ymin * 0.005, 0.01)
-    ax.plot(x, vals, linewidth=1.6, color=PALETTE_BLUE, solid_capstyle="round", zorder=3)
-    ax.fill_between(x, vals, ymin - pad * 0.5, color=PALETTE_FILL, alpha=0.14, zorder=2)
-    ax.scatter([x[-1]], [vals[-1]], color=PALETTE_BLUE, s=22, zorder=4)
+    fill_color, fill_alpha = _directional_fill(vals)
+    ax.plot(x, vals, linewidth=1.6, color=PALETTE_LINE, solid_capstyle="round", zorder=3)
+    ax.fill_between(x, vals, ymin - pad * 0.5, color=fill_color, alpha=fill_alpha, zorder=2)
+    ax.scatter([x[-1]], [vals[-1]], color=PALETTE_LINE, s=22, zorder=4)
     ax.set_xlim(-0.2, max(len(x) - 0.5, 1))
     ax.set_ylim(ymin - pad * 0.5, ymax + pad * 0.5)
     ax.axis("off")
@@ -80,7 +97,7 @@ def save_sparkline(ticker, series):
 
 
 def generate_stock_chart(ticker: str, ref_date=None, trading_days: int = 5) -> Path | None:
-    """Render a clean blue/white/gray 5-trading-day price chart for the Stock of the Day."""
+    """Render a clean neutral monochrome 5-trading-day price chart for the Stock of the Day."""
     if not ticker or not ticker.isascii():
         return None
     sym = ticker.strip().upper()
@@ -138,9 +155,10 @@ def generate_stock_chart(ticker: str, ref_date=None, trading_days: int = 5) -> P
     ymin, ymax = float(vals.min()), float(vals.max())
     pad = max((ymax - ymin) * 0.14, ymin * 0.008, 0.25)
 
-    ax.plot(x, vals, linewidth=1.35, color=PALETTE_BLUE, solid_capstyle="round", zorder=3)
-    ax.fill_between(x, vals, ymin - pad * 0.6, color=PALETTE_BLUE, alpha=0.13, zorder=2)
-    ax.scatter([x[-1]], [vals[-1]], color=PALETTE_BLUE, s=24, zorder=4)
+    fill_color, fill_alpha = _directional_fill(vals)
+    ax.plot(x, vals, linewidth=1.35, color=PALETTE_LINE, solid_capstyle="round", zorder=3)
+    ax.fill_between(x, vals, ymin - pad * 0.6, color=fill_color, alpha=fill_alpha, zorder=2)
+    ax.scatter([x[-1]], [vals[-1]], color=PALETTE_LINE, s=24, zorder=4)
 
     ax.set_xlim(-0.3, max(len(x) - 0.5, 1))
     ax.set_ylim(ymin - pad * 0.6, ymax + pad * 0.6)

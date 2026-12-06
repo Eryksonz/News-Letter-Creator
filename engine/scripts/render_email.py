@@ -1,8 +1,8 @@
 """Stage 4 – Clean, mobile-friendly Gmail HTML email renderer (Light + Dark Mode).
 
-Preserves newsletterv1's editorial blue / white / slate-gray design while dynamically
-adapting newsletter title, tracked indexes/commodities, optional sections, any sports
-teams/recaps, misc/culture corner, and subscriber manage/unsubscribe links.
+Uses the same neutral monochrome palette as the Briefing Studio website (pure white /
+neutral gray / near-black in light mode; #0a0a0a / #111111 / #fafafa in dark mode),
+reserving green and red exclusively for market/futures/stock price movements.
 """
 
 from __future__ import annotations
@@ -16,17 +16,20 @@ from urllib.parse import quote
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SPARK_DIR = PROJECT_ROOT / "data" / "sparklines"
 
-NAVY = "#1e3a8a"
-BLUE = "#2563eb"
-SLATE_900 = "#0f172a"
-SLATE_800 = "#1e293b"
-SLATE_700 = "#334155"
-SLATE_500 = "#64748b"
-SLATE_300 = "#cbd5e1"
-SLATE_200 = "#e2e8f0"
-SLATE_50 = "#f8fafc"
-BG_PAGE = "#f1f5f9"
-WHITE = "#ffffff"
+# Website-matched neutral monochrome palette (mirrors src/app/globals.css)
+INK_PRIMARY = "#111111"      # --ink-primary
+INK_BODY = "#404040"         # --ink-secondary
+INK_SUB = "#525252"          # analysis / secondary callout copy
+INK_MUTED = "#737373"        # --ink-muted
+BORDER_STRONG = "#d4d4d4"    # --border-strong
+BORDER_HAIRLINE = "#e5e5e5"  # --border-hairline
+BG_SUBTLE = "#fafafa"        # --bg-subtle
+BG_PAGE = "#fafafa"          # subtle outer backdrop
+WHITE = "#ffffff"            # --bg-surface
+
+# Semantic market movement colors (futures / indexes / stocks only)
+MOVE_UP = "#16a34a"
+MOVE_DOWN = "#dc2626"
 
 
 def sparkline_filename(ticker: str) -> str:
@@ -103,12 +106,22 @@ def _fmt_pct(val: float | None) -> str:
 
 def _change_color(val: float | None) -> str:
     if val is None:
-        return SLATE_500
+        return INK_MUTED
     if val > 0:
-        return "#16a34a"
+        return MOVE_UP
     if val < 0:
-        return "#dc2626"
-    return SLATE_500
+        return MOVE_DOWN
+    return INK_MUTED
+
+
+def _change_class(val: float | None) -> str:
+    if val is None:
+        return "txt-muted"
+    if val > 0:
+        return "chg-pos"
+    if val < 0:
+        return "chg-neg"
+    return "txt-muted"
 
 
 def yahoo_quote_url(ticker: str) -> str:
@@ -117,8 +130,8 @@ def yahoo_quote_url(ticker: str) -> str:
 
 def _section_heading(title: str, top_margin: int = 26) -> str:
     return (
-        f'<h2 class="sec-head" style="font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:{NAVY};'
-        f'margin:{top_margin}px 0 10px 0;padding-bottom:6px;border-bottom:2px solid {NAVY};">'
+        f'<h2 class="sec-head" style="font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:{INK_PRIMARY};'
+        f'margin:{top_margin}px 0 10px 0;padding-bottom:6px;border-bottom:2px solid {INK_PRIMARY};">'
         f'{escape(title)}</h2>'
     )
 
@@ -160,34 +173,35 @@ def render_digest_html(
             level_str = escape(_fmt_level(m.get("open_price"), group, ticker))
             if not m.get("data_ok"):
                 note = escape(m.get("digest_note") or "change unavailable")
-                change_cell = f'<span class="txt-muted" style="color:{SLATE_500};font-size:12px;">{note}</span>'
+                change_cell = f'<span class="txt-muted" style="color:{INK_MUTED};font-size:12px;">{note}</span>'
             else:
                 pct = m.get("change_pct")
                 abs_c = m.get("abs_change")
                 color = _change_color(pct)
+                chg_cls = _change_class(pct)
                 change_cell = (
-                    f'<span style="color:{color};font-weight:600;">{escape(_fmt_pct(pct))}</span>'
-                    f' <span class="txt-muted" style="color:{SLATE_500};font-size:12px;">({escape(_fmt_abs(abs_c, group, ticker))})</span>'
+                    f'<span class="{chg_cls}" style="color:{color};font-weight:600;">{escape(_fmt_pct(pct))}</span>'
+                    f' <span class="txt-muted" style="color:{INK_MUTED};font-size:12px;">({escape(_fmt_abs(abs_c, group, ticker))})</span>'
                 )
             name_cell = (
-                f'<a class="txt-main" href="{escape(yahoo_quote_url(ticker))}" style="color:{SLATE_900};text-decoration:none;font-weight:500;">{name}</a>'
+                f'<a class="txt-main" href="{escape(yahoo_quote_url(ticker))}" style="color:{INK_PRIMARY};text-decoration:none;font-weight:500;">{name}</a>'
                 if ticker else name
             )
             snapshot_rows_html.append(
                 f'<tr>'
-                f'<td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid {SLATE_200};font-size:14px;color:{SLATE_900};font-weight:500;">{name_cell}</td>'
-                f'<td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid {SLATE_200};font-size:14px;color:{SLATE_900};text-align:right;font-variant-numeric:tabular-nums;">{level_str}</td>'
-                f'<td class="row-bdr" style="padding:8px 4px;border-bottom:1px solid {SLATE_200};font-size:14px;text-align:right;font-variant-numeric:tabular-nums;">{change_cell}</td>'
+                f'<td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid {BORDER_HAIRLINE};font-size:14px;color:{INK_PRIMARY};font-weight:500;">{name_cell}</td>'
+                f'<td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid {BORDER_HAIRLINE};font-size:14px;color:{INK_PRIMARY};text-align:right;font-variant-numeric:tabular-nums;">{level_str}</td>'
+                f'<td class="row-bdr" style="padding:8px 4px;border-bottom:1px solid {BORDER_HAIRLINE};font-size:14px;text-align:right;font-variant-numeric:tabular-nums;">{change_cell}</td>'
                 f'</tr>'
             )
         snapshot_section = (
             _section_heading("Market Snapshot", top_margin=_top_m())
-            + f'<div class="txt-muted" style="font-size:12px;color:{SLATE_500};margin-bottom:10px;">Change from prior close to 9:30 ET open</div>'
+            + f'<div class="txt-muted" style="font-size:12px;color:{INK_MUTED};margin-bottom:10px;">Change from prior close to 9:30 ET open</div>'
             + f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
             + f'<thead><tr>'
-            + f'<th class="txt-muted th-bdr" style="text-align:left;padding:6px 4px;border-bottom:1px solid {SLATE_300};font-size:11px;text-transform:uppercase;color:{SLATE_500};">Asset</th>'
-            + f'<th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid {SLATE_300};font-size:11px;text-transform:uppercase;color:{SLATE_500};">9:30 ET Open</th>'
-            + f'<th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid {SLATE_300};font-size:11px;text-transform:uppercase;color:{SLATE_500};">Close &rarr; Open</th>'
+            + f'<th class="txt-muted th-bdr" style="text-align:left;padding:6px 4px;border-bottom:1px solid {BORDER_STRONG};font-size:11px;text-transform:uppercase;color:{INK_MUTED};">Asset</th>'
+            + f'<th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid {BORDER_STRONG};font-size:11px;text-transform:uppercase;color:{INK_MUTED};">9:30 ET Open</th>'
+            + f'<th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid {BORDER_STRONG};font-size:11px;text-transform:uppercase;color:{INK_MUTED};">Close &rarr; Open</th>'
             + f'</tr></thead><tbody>{"".join(snapshot_rows_html)}</tbody></table>'
         )
 
@@ -200,9 +214,9 @@ def render_digest_html(
         if indexes_note:
             idx_label = " · ".join(index_names[:5]) if index_names else "Tracked Equity Indexes"
             indexes_block = (
-                f'<div class="aside-box" style="background:{SLATE_50};border-left:3px solid {NAVY};padding:10px 14px;margin-bottom:14px;">'
-                f'<div class="accent-lbl" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{NAVY};margin-bottom:4px;">{escape(idx_label)}</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.55;color:{SLATE_800};">{indexes_note}</div>'
+                f'<div class="aside-box" style="background:{BG_SUBTLE};border-left:3px solid {INK_PRIMARY};padding:10px 14px;margin-bottom:14px;">'
+                f'<div class="accent-lbl" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{INK_PRIMARY};margin-bottom:4px;">{escape(idx_label)}</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.55;color:{INK_BODY};">{indexes_note}</div>'
                 f'</div>'
             )
 
@@ -215,28 +229,29 @@ def render_digest_html(
             level_str = escape(_fmt_level(m.get("open_price"), group, ticker))
             data_ok = bool(m.get("data_ok"))
             contract = m.get("contract_month")
-            contract_tag = f' <span class="txt-muted" style="font-size:11px;color:{SLATE_500};font-weight:400;">({escape(contract)})</span>' if contract else ""
+            contract_tag = f' <span class="txt-muted" style="font-size:11px;color:{INK_MUTED};font-weight:400;">({escape(contract)})</span>' if contract else ""
 
             if data_ok:
                 pct = m.get("change_pct")
                 color = _change_color(pct)
+                chg_cls = _change_class(pct)
                 move_html = (
-                    f'<span style="color:{color};font-weight:700;">{escape(_fmt_pct(pct))}</span>'
-                    f' <span class="txt-muted" style="color:{SLATE_500};font-size:12px;">({escape(_fmt_abs(m.get("abs_change"), group, ticker))} · open {level_str})</span>'
+                    f'<span class="{chg_cls}" style="color:{color};font-weight:700;">{escape(_fmt_pct(pct))}</span>'
+                    f' <span class="txt-muted" style="color:{INK_MUTED};font-size:12px;">({escape(_fmt_abs(m.get("abs_change"), group, ticker))} · open {level_str})</span>'
                 )
                 cause_text = (cnote.get("cause_note") or "").strip()
                 pot_text = (cnote.get("potential_reason") or "").strip()
                 cause_parts = []
                 if cause_text:
-                    cause_parts.append(f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{SLATE_800};margin-top:6px;">{escape(cause_text)}</div>')
+                    cause_parts.append(f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{INK_BODY};margin-top:6px;">{escape(cause_text)}</div>')
                 if pot_text:
                     cause_parts.append(
-                        f'<div class="txt-sub sub-rule" style="font-size:13px;line-height:1.55;color:{SLATE_700};margin-top:5px;padding-left:10px;border-left:2px solid {SLATE_300};">'
-                        f'<strong class="txt-main" style="color:{SLATE_900};">Potential reason:</strong> {escape(pot_text)}</div>'
+                        f'<div class="txt-sub sub-rule" style="font-size:13px;line-height:1.55;color:{INK_SUB};margin-top:5px;padding-left:10px;border-left:2px solid {BORDER_STRONG};">'
+                        f'<strong class="txt-main" style="color:{INK_PRIMARY};">Potential reason:</strong> {escape(pot_text)}</div>'
                     )
                 cause_html = "".join(cause_parts)
             else:
-                move_html = f'<span class="txt-muted" style="color:{SLATE_500};font-size:12px;">open {level_str} · {escape(m.get("digest_note") or "change unavailable")}</span>'
+                move_html = f'<span class="txt-muted" style="color:{INK_MUTED};font-size:12px;">open {level_str} · {escape(m.get("digest_note") or "change unavailable")}</span>'
                 cause_html = ""
 
             img_src = _sparkline_img_src(ticker, embed_mode) if ticker else None
@@ -247,12 +262,12 @@ def render_digest_html(
                 if img_src else ""
             )
             cname_html = (
-                f'<a class="txt-main" href="{escape(yahoo_quote_url(ticker))}" style="color:{SLATE_900};text-decoration:none;font-weight:700;">{escape(cname)}</a>'
+                f'<a class="txt-main" href="{escape(yahoo_quote_url(ticker))}" style="color:{INK_PRIMARY};text-decoration:none;font-weight:700;">{escape(cname)}</a>'
                 if ticker else escape(cname)
             )
             commodity_blocks.append(
-                f'<div class="row-bdr" style="padding:12px 0;border-bottom:1px solid {SLATE_200};">'
-                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{SLATE_900};">{cname_html}{contract_tag}</div>'
+                f'<div class="row-bdr" style="padding:12px 0;border-bottom:1px solid {BORDER_HAIRLINE};">'
+                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{INK_PRIMARY};">{cname_html}{contract_tag}</div>'
                 f'<div style="font-size:13px;margin-top:2px;">{move_html}</div>'
                 f'{img_html}{cause_html}</div>'
             )
@@ -266,13 +281,13 @@ def render_digest_html(
         econ_html = []
         for ev in econ_items:
             econ_html.append(
-                f'<div class="row-bdr" style="padding:11px 0;border-bottom:1px solid {SLATE_200};">'
-                f'<div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{BLUE};margin-bottom:3px;">'
-                f'{escape((ev.get("region_tag") or "US").upper())} <span class="txt-muted" style="color:{SLATE_500};font-weight:500;text-transform:none;letter-spacing:0;">· {escape(ev.get("source_label") or "")}</span></div>'
-                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{SLATE_900};margin-bottom:4px;">{escape(ev.get("event_title") or "")}</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{SLATE_800};margin-bottom:4px;">{escape(ev.get("summary") or "")}</div>'
-                f'<div class="txt-sub" style="font-size:14px;line-height:1.55;color:{SLATE_700};margin-bottom:6px;"><strong class="txt-main" style="color:{SLATE_900};">Takeaway:</strong> {escape(ev.get("market_impact") or "")}</div>'
-                f'<div><a class="link-blue" href="{escape(ev.get("link") or "#")}" style="font-size:12px;color:{BLUE};text-decoration:none;font-weight:600;">Read source &rarr;</a></div>'
+                f'<div class="row-bdr" style="padding:11px 0;border-bottom:1px solid {BORDER_HAIRLINE};">'
+                f'<div class="tag-neutral" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{INK_PRIMARY};margin-bottom:3px;">'
+                f'{escape((ev.get("region_tag") or "US").upper())} <span class="txt-muted" style="color:{INK_MUTED};font-weight:500;text-transform:none;letter-spacing:0;">· {escape(ev.get("source_label") or "")}</span></div>'
+                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{INK_PRIMARY};margin-bottom:4px;">{escape(ev.get("event_title") or "")}</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{INK_BODY};margin-bottom:4px;">{escape(ev.get("summary") or "")}</div>'
+                f'<div class="txt-sub" style="font-size:14px;line-height:1.55;color:{INK_SUB};margin-bottom:6px;"><strong class="txt-main" style="color:{INK_PRIMARY};">Takeaway:</strong> {escape(ev.get("market_impact") or "")}</div>'
+                f'<div><a class="link-neutral" href="{escape(ev.get("link") or "#")}" style="font-size:12px;color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Read source &rarr;</a></div>'
                 f'</div>'
             )
         econ_section = _section_heading("Economic Events", top_margin=_top_m()) + "".join(econ_html)
@@ -284,14 +299,14 @@ def render_digest_html(
         stories_html = []
         for st in stories_items:
             stories_html.append(
-                f'<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid {SLATE_200};">'
-                f'<div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{BLUE};margin-bottom:4px;">'
-                f'{escape(st.get("topic") or "Top Story")} <span class="txt-muted" style="color:{SLATE_500};font-weight:500;">· {escape((st.get("region") or "").upper())} · {escape(st.get("source_label") or "")}</span></div>'
-                f'<div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:{SLATE_900};margin-bottom:6px;">{escape(st.get("headline") or "")}</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{SLATE_800};margin-bottom:7px;">{escape(st.get("summary") or "")}</div>'
-                f'<div class="txt-sub blue-rule" style="font-size:14px;line-height:1.6;color:{SLATE_700};padding-left:11px;border-left:2px solid {BLUE};margin-bottom:7px;">'
-                f'<strong class="txt-main" style="color:{SLATE_900};">Analysis:</strong> {escape(st.get("analysis") or "")}</div>'
-                f'<div><a class="link-blue" href="{escape(st.get("link") or "#")}" style="font-size:13px;color:{BLUE};text-decoration:none;font-weight:600;">Read source &rarr;</a></div>'
+                f'<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid {BORDER_HAIRLINE};">'
+                f'<div class="tag-neutral" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{INK_PRIMARY};margin-bottom:4px;">'
+                f'{escape(st.get("topic") or "Top Story")} <span class="txt-muted" style="color:{INK_MUTED};font-weight:500;">· {escape((st.get("region") or "").upper())} · {escape(st.get("source_label") or "")}</span></div>'
+                f'<div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:{INK_PRIMARY};margin-bottom:6px;">{escape(st.get("headline") or "")}</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{INK_BODY};margin-bottom:7px;">{escape(st.get("summary") or "")}</div>'
+                f'<div class="txt-sub accent-rule" style="font-size:14px;line-height:1.6;color:{INK_SUB};padding-left:11px;border-left:2px solid {INK_BODY};margin-bottom:7px;">'
+                f'<strong class="txt-main" style="color:{INK_PRIMARY};">Analysis:</strong> {escape(st.get("analysis") or "")}</div>'
+                f'<div><a class="link-neutral" href="{escape(st.get("link") or "#")}" style="font-size:13px;color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Read source &rarr;</a></div>'
                 f'</div>'
             )
         stories_section = _section_heading("Top Stories", top_margin=_top_m()) + "".join(stories_html)
@@ -307,12 +322,13 @@ def render_digest_html(
             raw_ticker = (sotd.get("ticker") or "").strip().upper()
             ticker = escape(raw_ticker)
             ticker_href = escape(yahoo_quote_url(raw_ticker)) if raw_ticker else ""
-            ticker_str = f' <a class="link-blue" href="{ticker_href}" style="color:{BLUE};font-weight:700;text-decoration:none;">({ticker})</a>' if ticker else ""
+            ticker_str = f' <a class="link-neutral" href="{ticker_href}" style="color:{INK_BODY};font-weight:700;text-decoration:none;">({ticker})</a>' if ticker else ""
             vq = sotd.get("verified_quote")
             quote_html = ""
             if isinstance(vq, dict) and vq.get("change_pct") is not None:
                 q_color = _change_color(vq.get("change_pct"))
-                quote_html = f' <span style="font-size:13px;font-weight:700;color:{q_color};margin-left:6px;font-variant-numeric:tabular-nums;">${vq["latest_price"]:,.2f} ({vq["change_pct"]:+.2f}%)</span>'
+                q_cls = _change_class(vq.get("change_pct"))
+                quote_html = f' <span class="{q_cls}" style="font-size:13px;font-weight:700;color:{q_color};margin-left:6px;font-variant-numeric:tabular-nums;">${vq["latest_price"]:,.2f} ({vq["change_pct"]:+.2f}%)</span>'
             chart_src = _stock_chart_img_src(raw_ticker, sotd.get("chart_file"), embed_mode)
             chart_html = ""
             if chart_src:
@@ -322,29 +338,29 @@ def render_digest_html(
 
             stock_blocks.append(
                 f'<div style="padding:6px 0 12px 0;">'
-                f'<div style="margin-bottom:4px;"><span class="txt-main" style="font-size:14px;font-weight:800;color:{SLATE_900};">{company}</span>{ticker_str}{quote_html}'
-                f' <span class="txt-muted" style="font-size:12px;color:{SLATE_500};margin-left:6px;">· {escape(sotd.get("source_label") or "")}</span></div>'
-                f'<div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:{SLATE_900};margin-bottom:4px;">{escape(sotd.get("headline") or "")}</div>'
+                f'<div style="margin-bottom:4px;"><span class="txt-main" style="font-size:14px;font-weight:800;color:{INK_PRIMARY};">{company}</span>{ticker_str}{quote_html}'
+                f' <span class="txt-muted" style="font-size:12px;color:{INK_MUTED};margin-left:6px;">· {escape(sotd.get("source_label") or "")}</span></div>'
+                f'<div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:{INK_PRIMARY};margin-bottom:4px;">{escape(sotd.get("headline") or "")}</div>'
                 f'{chart_html}'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{SLATE_800};margin-bottom:7px;">{escape(sotd.get("summary") or "")}</div>'
-                f'<div class="txt-sub blue-rule" style="font-size:14px;line-height:1.6;color:{SLATE_700};padding-left:11px;border-left:2px solid {NAVY};margin-bottom:7px;">'
-                f'<strong class="txt-main" style="color:{SLATE_900};">Analysis:</strong> {escape(sotd.get("analysis") or "")}</div>'
-                f'<div><a class="link-blue" href="{escape(sotd.get("link") or "#")}" style="font-size:13px;color:{BLUE};text-decoration:none;font-weight:600;">Read source &rarr;</a></div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{INK_BODY};margin-bottom:7px;">{escape(sotd.get("summary") or "")}</div>'
+                f'<div class="txt-sub accent-rule" style="font-size:14px;line-height:1.6;color:{INK_SUB};padding-left:11px;border-left:2px solid {INK_PRIMARY};margin-bottom:7px;">'
+                f'<strong class="txt-main" style="color:{INK_PRIMARY};">Analysis:</strong> {escape(sotd.get("analysis") or "")}</div>'
+                f'<div><a class="link-neutral" href="{escape(sotd.get("link") or "#")}" style="font-size:13px;color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Read source &rarr;</a></div>'
                 f'</div>'
             )
         if other_movers:
             mover_items = []
             for mv in other_movers:
                 raw_mtkr = (mv.get("ticker") or "").strip().upper()
-                tkr_str = f' (<a class="link-blue" href="{escape(yahoo_quote_url(raw_mtkr))}" style="color:{BLUE};text-decoration:none;font-weight:600;">{escape(raw_mtkr)}</a>)' if raw_mtkr else ""
+                tkr_str = f' (<a class="link-neutral" href="{escape(yahoo_quote_url(raw_mtkr))}" style="color:{INK_BODY};text-decoration:none;font-weight:600;">{escape(raw_mtkr)}</a>)' if raw_mtkr else ""
                 mover_items.append(
-                    f'<li class="txt-body" style="margin:0 0 6px 0;font-size:13px;line-height:1.5;color:{SLATE_800};">'
-                    f'<strong class="txt-main" style="color:{SLATE_900};">{escape(mv.get("company") or "")}</strong>{tkr_str}: {escape(mv.get("note") or "")} '
-                    f'<a class="link-blue" href="{escape(mv.get("link") or "#")}" style="color:{BLUE};text-decoration:none;font-weight:600;">Source &rarr;</a></li>'
+                    f'<li class="txt-body" style="margin:0 0 6px 0;font-size:13px;line-height:1.5;color:{INK_BODY};">'
+                    f'<strong class="txt-main" style="color:{INK_PRIMARY};">{escape(mv.get("company") or "")}</strong>{tkr_str}: {escape(mv.get("note") or "")} '
+                    f'<a class="link-neutral" href="{escape(mv.get("link") or "#")}" style="color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Source &rarr;</a></li>'
                 )
             stock_blocks.append(
-                f'<div class="aside-box" style="background:{SLATE_50};border-left:3px solid {SLATE_300};padding:10px 14px;margin-top:6px;">'
-                f'<div class="txt-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{SLATE_500};margin-bottom:6px;">Other Notable Movers</div>'
+                f'<div class="aside-box-muted" style="background:{BG_SUBTLE};border-left:3px solid {BORDER_STRONG};padding:10px 14px;margin-top:6px;">'
+                f'<div class="txt-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{INK_MUTED};margin-bottom:6px;">Other Notable Movers</div>'
                 f'<ul style="margin:0;padding-left:18px;">{"".join(mover_items)}</ul></div>'
             )
         stock_section = _section_heading("Stock of the Day", top_margin=_top_m()) + "".join(stock_blocks)
@@ -356,37 +372,37 @@ def render_digest_html(
         sports_blocks = []
         for sp in (sports.get("team_news") or sports.get("texans_astros") or []):
             sports_blocks.append(
-                f'<div class="row-bdr" style="padding:10px 0;border-bottom:1px solid {SLATE_200};">'
-                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{SLATE_900};margin-bottom:4px;">{escape(sp.get("headline", ""))}</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{SLATE_800};margin-bottom:6px;">{escape(sp.get("summary", ""))}</div>'
-                f'<div class="txt-sub sub-rule" style="font-size:14px;line-height:1.55;color:{SLATE_700};padding-left:10px;border-left:2px solid {SLATE_300};margin-bottom:6px;">'
-                f'<strong class="txt-main" style="color:{SLATE_900};">Analysis:</strong> {escape(sp.get("analysis", ""))}</div>'
-                f'<div><a class="link-blue" href="{escape(sp.get("link") or "#")}" style="font-size:13px;color:{BLUE};text-decoration:none;font-weight:600;">Read source &rarr;</a></div>'
+                f'<div class="row-bdr" style="padding:10px 0;border-bottom:1px solid {BORDER_HAIRLINE};">'
+                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{INK_PRIMARY};margin-bottom:4px;">{escape(sp.get("headline", ""))}</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{INK_BODY};margin-bottom:6px;">{escape(sp.get("summary", ""))}</div>'
+                f'<div class="txt-sub sub-rule" style="font-size:14px;line-height:1.55;color:{INK_SUB};padding-left:10px;border-left:2px solid {BORDER_STRONG};margin-bottom:6px;">'
+                f'<strong class="txt-main" style="color:{INK_PRIMARY};">Analysis:</strong> {escape(sp.get("analysis", ""))}</div>'
+                f'<div><a class="link-neutral" href="{escape(sp.get("link") or "#")}" style="font-size:13px;color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Read source &rarr;</a></div>'
                 f'</div>'
             )
         for ts in (sports.get("team_sales") or []):
             sports_blocks.append(
-                f'<div class="row-bdr" style="padding:10px 0;border-bottom:1px solid {SLATE_200};">'
-                f'<div class="txt-muted" style="font-size:11px;font-weight:700;color:{SLATE_500};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px;">Ownership / Team Sale</div>'
-                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{SLATE_900};margin-bottom:4px;">{escape(ts.get("headline", ""))}</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{SLATE_800};margin-bottom:6px;">{escape(ts.get("summary", ""))}</div>'
-                f'<div class="txt-sub sub-rule" style="font-size:14px;line-height:1.55;color:{SLATE_700};padding-left:10px;border-left:2px solid {SLATE_300};margin-bottom:6px;">'
-                f'<strong class="txt-main" style="color:{SLATE_900};">Analysis:</strong> {escape(ts.get("analysis", ""))}</div>'
-                f'<div><a class="link-blue" href="{escape(ts.get("link") or "#")}" style="font-size:13px;color:{BLUE};text-decoration:none;font-weight:600;">Read source &rarr;</a></div>'
+                f'<div class="row-bdr" style="padding:10px 0;border-bottom:1px solid {BORDER_HAIRLINE};">'
+                f'<div class="txt-muted" style="font-size:11px;font-weight:700;color:{INK_MUTED};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px;">Ownership / Team Sale</div>'
+                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{INK_PRIMARY};margin-bottom:4px;">{escape(ts.get("headline", ""))}</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{INK_BODY};margin-bottom:6px;">{escape(ts.get("summary", ""))}</div>'
+                f'<div class="txt-sub sub-rule" style="font-size:14px;line-height:1.55;color:{INK_SUB};padding-left:10px;border-left:2px solid {BORDER_STRONG};margin-bottom:6px;">'
+                f'<strong class="txt-main" style="color:{INK_PRIMARY};">Analysis:</strong> {escape(ts.get("analysis", ""))}</div>'
+                f'<div><a class="link-neutral" href="{escape(ts.get("link") or "#")}" style="font-size:13px;color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Read source &rarr;</a></div>'
                 f'</div>'
             )
         for gr in (sports.get("game_recaps") or []):
             sports_blocks.append(
-                f'<div class="row-bdr" style="padding:10px 0;border-bottom:1px solid {SLATE_200};">'
-                f'<div class="accent-lbl" style="font-size:11px;font-weight:700;color:{NAVY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px;">{escape(gr.get("team", "Game"))} Recap</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{SLATE_800};">{escape(gr.get("recap", ""))}</div>'
+                f'<div class="row-bdr" style="padding:10px 0;border-bottom:1px solid {BORDER_HAIRLINE};">'
+                f'<div class="accent-lbl" style="font-size:11px;font-weight:700;color:{INK_PRIMARY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px;">{escape(gr.get("team", "Game"))} Recap</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{INK_BODY};">{escape(gr.get("recap", ""))}</div>'
                 f'</div>'
             )
         if sports.get("heat_recap"):
             sports_blocks.append(
                 f'<div style="padding:10px 0;">'
-                f'<div class="accent-lbl" style="font-size:11px;font-weight:700;color:{NAVY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px;">Miami Heat Recap</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{SLATE_800};">{escape(sports["heat_recap"])}</div>'
+                f'<div class="accent-lbl" style="font-size:11px;font-weight:700;color:{INK_PRIMARY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px;">Miami Heat Recap</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.6;color:{INK_BODY};">{escape(sports["heat_recap"])}</div>'
                 f'</div>'
             )
         if sports_blocks:
@@ -399,13 +415,13 @@ def render_digest_html(
         misc_html = []
         for mc in misc_items:
             misc_html.append(
-                f'<div class="row-bdr" style="padding:11px 0;border-bottom:1px solid {SLATE_200};">'
-                f'<div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{BLUE};margin-bottom:3px;">'
-                f'{escape(mc.get("category") or "Culture")} <span class="txt-muted" style="color:{SLATE_500};font-weight:500;text-transform:none;">· {escape(mc.get("source_label") or "")}</span></div>'
-                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{SLATE_900};margin-bottom:4px;">{escape(mc.get("headline") or "")}</div>'
-                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{SLATE_800};margin-bottom:5px;">{escape(mc.get("summary") or "")}</div>'
-                f'<div class="txt-sub" style="font-size:13px;line-height:1.5;color:{SLATE_700};margin-bottom:6px;"><strong class="txt-main" style="color:{SLATE_900};">Why it matters:</strong> {escape(mc.get("takeaway") or "")}</div>'
-                f'<div><a class="link-blue" href="{escape(mc.get("link") or "#")}" style="font-size:12px;color:{BLUE};text-decoration:none;font-weight:600;">Read source &rarr;</a></div>'
+                f'<div class="row-bdr" style="padding:11px 0;border-bottom:1px solid {BORDER_HAIRLINE};">'
+                f'<div class="tag-neutral" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:{INK_PRIMARY};margin-bottom:3px;">'
+                f'{escape(mc.get("category") or "Culture")} <span class="txt-muted" style="color:{INK_MUTED};font-weight:500;text-transform:none;">· {escape(mc.get("source_label") or "")}</span></div>'
+                f'<div class="txt-main" style="font-size:15px;font-weight:700;color:{INK_PRIMARY};margin-bottom:4px;">{escape(mc.get("headline") or "")}</div>'
+                f'<div class="txt-body" style="font-size:14px;line-height:1.58;color:{INK_BODY};margin-bottom:5px;">{escape(mc.get("summary") or "")}</div>'
+                f'<div class="txt-sub" style="font-size:13px;line-height:1.5;color:{INK_SUB};margin-bottom:6px;"><strong class="txt-main" style="color:{INK_PRIMARY};">Why it matters:</strong> {escape(mc.get("takeaway") or "")}</div>'
+                f'<div><a class="link-neutral" href="{escape(mc.get("link") or "#")}" style="font-size:12px;color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Read source &rarr;</a></div>'
                 f'</div>'
             )
         misc_section = _section_heading("Culture & Interests", top_margin=_top_m()) + "".join(misc_html)
@@ -413,7 +429,7 @@ def render_digest_html(
     manage_footer = ""
     if manage_url:
         manage_footer = (
-            f' · <a class="link-blue" href="{escape(manage_url)}" style="color:{BLUE};text-decoration:none;font-weight:600;">Update preferences or unsubscribe</a>'
+            f' · <a class="link-neutral" href="{escape(manage_url)}" style="color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Update preferences or unsubscribe</a>'
         )
 
     return f"""<!DOCTYPE html>
@@ -432,33 +448,38 @@ def render_digest_html(
       .comm-spark {{ max-width: 100% !important; width: 100% !important; }}
     }}
     @media (prefers-color-scheme: dark) {{
-      body, .page-bg {{ background-color: #0b1120 !important; color: #f1f5f9 !important; }}
-      .card-bg {{ background-color: #111827 !important; border-color: #1f2937 !important; }}
-      .aside-box {{ background-color: #1e293b !important; border-left-color: #60a5fa !important; }}
-      .txt-main {{ color: #f8fafc !important; }}
-      .txt-body {{ color: #e2e8f0 !important; }}
-      .txt-sub {{ color: #cbd5e1 !important; }}
-      .txt-muted {{ color: #94a3b8 !important; }}
-      .sec-head {{ color: #60a5fa !important; border-bottom-color: #3b82f6 !important; }}
-      .accent-lbl {{ color: #93c5fd !important; }}
-      .link-blue {{ color: #60a5fa !important; }}
-      .row-bdr {{ border-bottom-color: #1f2937 !important; }}
-      .th-bdr {{ border-bottom-color: #334155 !important; }}
-      .sub-rule {{ border-left-color: #475569 !important; }}
-      .blue-rule {{ border-left-color: #60a5fa !important; }}
+      body, .page-bg {{ background-color: #0a0a0a !important; color: #fafafa !important; }}
+      .card-bg {{ background-color: #111111 !important; border-color: #262626 !important; }}
+      .aside-box {{ background-color: #161616 !important; border-left-color: #fafafa !important; }}
+      .aside-box-muted {{ background-color: #161616 !important; border-left-color: #404040 !important; }}
+      .txt-main {{ color: #fafafa !important; }}
+      .txt-body {{ color: #d4d4d4 !important; }}
+      .txt-sub {{ color: #b5b5b5 !important; }}
+      .txt-muted {{ color: #a3a3a3 !important; }}
+      .sec-head {{ color: #fafafa !important; border-bottom-color: #fafafa !important; }}
+      .accent-lbl {{ color: #e5e5e5 !important; }}
+      .tag-neutral {{ color: #e5e5e5 !important; }}
+      .link-neutral {{ color: #fafafa !important; }}
+      .row-bdr {{ border-bottom-color: #262626 !important; }}
+      .top-bdr {{ border-top-color: #262626 !important; }}
+      .th-bdr {{ border-bottom-color: #404040 !important; }}
+      .sub-rule {{ border-left-color: #404040 !important; }}
+      .accent-rule {{ border-left-color: #525252 !important; }}
+      .chg-pos {{ color: #4ade80 !important; }}
+      .chg-neg {{ color: #f87171 !important; }}
     }}
   </style>
 </head>
-<body class="page-bg" style="margin:0;padding:0;background-color:{BG_PAGE};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:{SLATE_900};">
+<body class="page-bg" style="margin:0;padding:0;background-color:{BG_PAGE};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:{INK_PRIMARY};">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="outer-wrap page-bg" style="background-color:{BG_PAGE};padding:16px 8px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card-bg" style="max-width:640px;background-color:{WHITE};border:1px solid {SLATE_200};">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card-bg" style="max-width:640px;background-color:{WHITE};border:1px solid {BORDER_HAIRLINE};">
           <tr>
-            <td class="content-pad row-bdr" style="padding:22px 24px 16px 24px;border-bottom:1px solid {SLATE_200};">
-              <div class="accent-lbl" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:{NAVY};">{escape(newsletter_title)}</div>
-              <div class="txt-main" style="font-size:22px;font-weight:800;color:{SLATE_900};margin-top:4px;">{escape(date_label)}</div>
-              <div class="txt-muted" style="font-size:12px;color:{SLATE_500};margin-top:4px;">Prepared for {escape(user_name)} · ~{int(target_read_minutes)} min read</div>
+            <td class="content-pad row-bdr" style="padding:22px 24px 16px 24px;border-bottom:1px solid {BORDER_HAIRLINE};">
+              <div class="txt-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:{INK_MUTED};">{escape(newsletter_title)}</div>
+              <div class="txt-main" style="font-size:22px;font-weight:800;color:{INK_PRIMARY};margin-top:4px;">{escape(date_label)}</div>
+              <div class="txt-muted" style="font-size:12px;color:{INK_MUTED};margin-top:4px;">Prepared for {escape(user_name)} · ~{int(target_read_minutes)} min read</div>
             </td>
           </tr>
           <tr>
@@ -471,7 +492,7 @@ def render_digest_html(
               {sports_section}
               {misc_section}
 
-              <div class="txt-muted row-bdr" style="margin-top:26px;padding-top:12px;border-top:1px solid {SLATE_200};font-size:11px;color:{SLATE_500};">
+              <div class="txt-muted top-bdr" style="margin-top:26px;padding-top:12px;border-top:1px solid {BORDER_HAIRLINE};font-size:11px;color:{INK_MUTED};">
                 All market figures are verified against live data as of market open.{manage_footer}
               </div>
             </td>

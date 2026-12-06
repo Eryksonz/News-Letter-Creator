@@ -1,17 +1,23 @@
 import { MARKET_ASSETS } from "./catalog";
 import type { NewsletterProfile, StoryItem } from "./types";
 
-const NAVY = "#1e3a8a";
-const BLUE = "#2563eb";
-const SLATE_900 = "#0f172a";
-const SLATE_800 = "#1e293b";
-const SLATE_700 = "#334155";
-const SLATE_500 = "#64748b";
-const SLATE_300 = "#cbd5e1";
-const SLATE_200 = "#e2e8f0";
-const SLATE_50 = "#f8fafc";
-const BG_PAGE = "#f1f5f9";
-const WHITE = "#ffffff";
+// Website-matched neutral monochrome palette (mirrors src/app/globals.css)
+const INK_PRIMARY = "#111111"; // --ink-primary
+const INK_BODY = "#404040"; // --ink-secondary
+const INK_SUB = "#525252"; // analysis / secondary callout copy
+const INK_MUTED = "#737373"; // --ink-muted
+const BORDER_STRONG = "#d4d4d4"; // --border-strong
+const BORDER_HAIRLINE = "#e5e5e5"; // --border-hairline
+const BG_SUBTLE = "#fafafa"; // --bg-subtle
+const BG_PAGE = "#fafafa"; // subtle outer backdrop
+const WHITE = "#ffffff"; // --bg-surface
+
+// Semantic market movement colors (futures / indexes / stocks only)
+const MOVE_UP = "#16a34a";
+const MOVE_DOWN = "#dc2626";
+// Matte, low-saturation chart area fills (no neon)
+const CHART_FILL_UP = "#4b7a5a";
+const CHART_FILL_DOWN = "#9b4d4d";
 
 function esc(s: string): string {
   return (s || "")
@@ -22,18 +28,19 @@ function esc(s: string): string {
 }
 
 function sectionHeading(title: string, topMargin = 26): string {
-  return `<h2 class="sec-head" style="font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:${NAVY};margin:${topMargin}px 0 10px 0;padding-bottom:6px;border-bottom:2px solid ${NAVY};">${esc(title)}</h2>`;
+  return `<h2 class="sec-head" style="font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:${INK_PRIMARY};margin:${topMargin}px 0 10px 0;padding-bottom:6px;border-bottom:2px solid ${INK_PRIMARY};">${esc(title)}</h2>`;
 }
 
 function inlineSparklineSvg(positive: boolean): string {
-  const stroke = "#3b82f6";
+  const stroke = INK_MUTED;
+  const fill = positive ? CHART_FILL_UP : CHART_FILL_DOWN;
   const points = positive
     ? "4,34 26,30 48,32 70,25 92,27 114,20 136,22 158,16 180,18 202,12 224,14 252,7"
     : "4,10 26,13 48,11 70,18 92,16 114,22 136,20 158,26 180,25 202,31 224,29 252,35";
   const fillPts = `${points} 252,42 4,42`;
   const lastPt = points.split(" ").pop()!.split(",");
   return `<svg width="260" height="44" viewBox="0 0 260 44" xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:260px;width:100%;height:auto;margin:6px 0 4px 0;">
-    <polygon points="${fillPts}" fill="${stroke}" fill-opacity="0.12" />
+    <polygon points="${fillPts}" fill="${fill}" fill-opacity="0.20" />
     <polyline points="${points}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="3" fill="${stroke}" />
   </svg>`;
@@ -196,25 +203,26 @@ export function renderPreviewNewsletterHtml(
   if (secSet.has("market_snapshot") && selectedAssets.length > 0) {
     const rows = selectedAssets
       .map((a) => {
-        const color = a.positive ? "#16a34a" : "#dc2626";
+        const color = a.positive ? MOVE_UP : MOVE_DOWN;
+        const chgCls = a.positive ? "chg-pos" : "chg-neg";
         return `<tr>
-          <td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid ${SLATE_200};font-size:14px;color:${SLATE_900};font-weight:500;">${esc(a.name)}</td>
-          <td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid ${SLATE_200};font-size:14px;color:${SLATE_900};text-align:right;font-variant-numeric:tabular-nums;">${esc(a.samplePrice)}</td>
-          <td class="row-bdr" style="padding:8px 4px;border-bottom:1px solid ${SLATE_200};font-size:14px;text-align:right;font-variant-numeric:tabular-nums;">
-            <span style="color:${color};font-weight:600;">${esc(a.samplePct)}</span>
-            <span class="txt-muted" style="color:${SLATE_500};font-size:12px;"> (${esc(a.sampleAbs)})</span>
+          <td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid ${BORDER_HAIRLINE};font-size:14px;color:${INK_PRIMARY};font-weight:500;">${esc(a.name)}</td>
+          <td class="txt-main row-bdr" style="padding:8px 4px;border-bottom:1px solid ${BORDER_HAIRLINE};font-size:14px;color:${INK_PRIMARY};text-align:right;font-variant-numeric:tabular-nums;">${esc(a.samplePrice)}</td>
+          <td class="row-bdr" style="padding:8px 4px;border-bottom:1px solid ${BORDER_HAIRLINE};font-size:14px;text-align:right;font-variant-numeric:tabular-nums;">
+            <span class="${chgCls}" style="color:${color};font-weight:600;">${esc(a.samplePct)}</span>
+            <span class="txt-muted" style="color:${INK_MUTED};font-size:12px;"> (${esc(a.sampleAbs)})</span>
           </td>
         </tr>`;
       })
       .join("");
     snapshotHtml =
       sectionHeading("Market Snapshot", topM()) +
-      `<div class="txt-muted" style="font-size:12px;color:${SLATE_500};margin-bottom:10px;">Sample preview · Live edition verifies prior close to 9:30 ET open via yfinance</div>` +
+      `<div class="txt-muted" style="font-size:12px;color:${INK_MUTED};margin-bottom:10px;">Sample preview · Live edition verifies prior close to 9:30 ET open via yfinance</div>` +
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
         <thead><tr>
-          <th class="txt-muted th-bdr" style="text-align:left;padding:6px 4px;border-bottom:1px solid ${SLATE_300};font-size:11px;text-transform:uppercase;color:${SLATE_500};">Asset</th>
-          <th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid ${SLATE_300};font-size:11px;text-transform:uppercase;color:${SLATE_500};">9:30 ET Open</th>
-          <th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid ${SLATE_300};font-size:11px;text-transform:uppercase;color:${SLATE_500};">Close &rarr; Open</th>
+          <th class="txt-muted th-bdr" style="text-align:left;padding:6px 4px;border-bottom:1px solid ${BORDER_STRONG};font-size:11px;text-transform:uppercase;color:${INK_MUTED};">Asset</th>
+          <th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid ${BORDER_STRONG};font-size:11px;text-transform:uppercase;color:${INK_MUTED};">9:30 ET Open</th>
+          <th class="txt-muted th-bdr" style="text-align:right;padding:6px 4px;border-bottom:1px solid ${BORDER_STRONG};font-size:11px;text-transform:uppercase;color:${INK_MUTED};">Close &rarr; Open</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
@@ -225,22 +233,23 @@ export function renderPreviewNewsletterHtml(
   if (secSet.has("price_changes") && (indexes.length > 0 || commodities.length > 0)) {
     const idxBlock =
       indexes.length > 0
-        ? `<div class="aside-box" style="background:${SLATE_50};border-left:3px solid ${NAVY};padding:10px 14px;margin-bottom:14px;">
-            <div class="accent-lbl" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${NAVY};margin-bottom:4px;">${esc(indexes.map((i) => i.name).join(" · "))}</div>
-            <div class="txt-body" style="font-size:14px;line-height:1.55;color:${SLATE_800};">Equities opened firmer as softer inflation data pulled Treasury yields lower and lifted large-cap tech and industrial shares.</div>
+        ? `<div class="aside-box" style="background:${BG_SUBTLE};border-left:3px solid ${INK_PRIMARY};padding:10px 14px;margin-bottom:14px;">
+            <div class="accent-lbl" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${INK_PRIMARY};margin-bottom:4px;">${esc(indexes.map((i) => i.name).join(" · "))}</div>
+            <div class="txt-body" style="font-size:14px;line-height:1.55;color:${INK_BODY};">Equities opened firmer as softer inflation data pulled Treasury yields lower and lifted large-cap tech and industrial shares.</div>
           </div>`
         : "";
     const commBlocks = commodities
       .map((c) => {
-        const color = c.positive ? "#16a34a" : "#dc2626";
-        return `<div class="row-bdr" style="padding:12px 0;border-bottom:1px solid ${SLATE_200};">
-          <div class="txt-main" style="font-size:15px;font-weight:700;color:${SLATE_900};">${esc(c.name)}</div>
+        const color = c.positive ? MOVE_UP : MOVE_DOWN;
+        const chgCls = c.positive ? "chg-pos" : "chg-neg";
+        return `<div class="row-bdr" style="padding:12px 0;border-bottom:1px solid ${BORDER_HAIRLINE};">
+          <div class="txt-main" style="font-size:15px;font-weight:700;color:${INK_PRIMARY};">${esc(c.name)}</div>
           <div style="font-size:13px;margin-top:2px;">
-            <span style="color:${color};font-weight:700;">${esc(c.samplePct)}</span>
-            <span class="txt-muted" style="color:${SLATE_500};font-size:12px;"> (${esc(c.sampleAbs)} · open ${esc(c.samplePrice)})</span>
+            <span class="${chgCls}" style="color:${color};font-weight:700;">${esc(c.samplePct)}</span>
+            <span class="txt-muted" style="color:${INK_MUTED};font-size:12px;"> (${esc(c.sampleAbs)} · open ${esc(c.samplePrice)})</span>
           </div>
           ${inlineSparklineSvg(c.positive)}
-          <div class="txt-body" style="font-size:14px;line-height:1.58;color:${SLATE_800};margin-top:4px;">In your daily edition, this 30-day chart and 2-sentence catalyst note are grounded strictly in verified overnight reporting.</div>
+          <div class="txt-body" style="font-size:14px;line-height:1.58;color:${INK_BODY};margin-top:4px;">In your daily edition, this 30-day chart and 2-sentence catalyst note are grounded strictly in verified overnight reporting.</div>
         </div>`;
       })
       .join("");
@@ -253,10 +262,10 @@ export function renderPreviewNewsletterHtml(
     const regionPref = profile.geography.global >= 0.45 ? "GLOBAL" : "US";
     econHtml =
       sectionHeading("Economic Events", topM()) +
-      `<div class="row-bdr" style="padding:11px 0;border-bottom:1px solid ${SLATE_200};">
-        <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:3px;">${regionPref} <span class="txt-muted" style="color:${SLATE_500};font-weight:500;text-transform:none;">· Federal Reserve / Macro</span></div>
-        <div class="txt-main" style="font-size:15px;font-weight:700;color:${SLATE_900};margin-bottom:4px;">Central bank policy &amp; inflation releases (filtered for high-signal prints)</div>
-        <div class="txt-body" style="font-size:14px;line-height:1.58;color:${SLATE_800};margin-bottom:4px;">Only material data releases—Fed decisions, CPI/PCE, jobs, GDP, ECB/BOJ moves, and major tariffs—appear here. If nothing qualifies, this section is omitted cleanly.</div>
+      `<div class="row-bdr" style="padding:11px 0;border-bottom:1px solid ${BORDER_HAIRLINE};">
+        <div class="tag-neutral" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${INK_PRIMARY};margin-bottom:3px;">${regionPref} <span class="txt-muted" style="color:${INK_MUTED};font-weight:500;text-transform:none;">· Federal Reserve / Macro</span></div>
+        <div class="txt-main" style="font-size:15px;font-weight:700;color:${INK_PRIMARY};margin-bottom:4px;">Central bank policy &amp; inflation releases (filtered for high-signal prints)</div>
+        <div class="txt-body" style="font-size:14px;line-height:1.58;color:${INK_BODY};margin-bottom:4px;">Only material data releases—Fed decisions, CPI/PCE, jobs, GDP, ECB/BOJ moves, and major tariffs—appear here. If nothing qualifies, this section is omitted cleanly.</div>
       </div>`;
   }
 
@@ -271,22 +280,22 @@ export function renderPreviewNewsletterHtml(
         );
         const weightLabel = weightPct > 0 ? ` (${weightPct}% weight)` : "";
         const titleHtml = story.link
-          ? `<a class="txt-main" href="${esc(story.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(story.title)}</a>`
+          ? `<a class="txt-main" href="${esc(story.link)}" target="_blank" rel="noopener noreferrer" style="color:${INK_PRIMARY};text-decoration:none;">${esc(story.title)}</a>`
           : esc(story.title);
         const analysisHtml = story.analysis
-          ? `<div class="txt-sub blue-rule" style="font-size:14px;line-height:1.6;color:${SLATE_700};padding-left:11px;border-left:2px solid ${BLUE};">
-              <strong class="txt-main" style="color:${SLATE_900};">Analysis:</strong> ${esc(story.analysis)}
+          ? `<div class="txt-sub accent-rule" style="font-size:14px;line-height:1.6;color:${INK_SUB};padding-left:11px;border-left:2px solid ${INK_BODY};">
+              <strong class="txt-main" style="color:${INK_PRIMARY};">Analysis:</strong> ${esc(story.analysis)}
             </div>`
-          : `<div class="txt-muted" style="font-size:12px;color:${SLATE_500};">
-              <a class="link-blue" href="${esc(story.link)}" target="_blank" rel="noopener noreferrer" style="color:${BLUE};text-decoration:none;font-weight:600;">Read full article at ${esc(story.source)} &rarr;</a>
+          : `<div class="txt-muted" style="font-size:12px;color:${INK_MUTED};">
+              <a class="link-neutral" href="${esc(story.link)}" target="_blank" rel="noopener noreferrer" style="color:${INK_PRIMARY};text-decoration:underline;font-weight:600;">Read full article at ${esc(story.source)} &rarr;</a>
             </div>`;
 
-        return `<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid ${SLATE_200};">
-          <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">
-            ${esc(story.topic)}${weightLabel} <span class="txt-muted" style="color:${SLATE_500};font-weight:500;">· ${story.region} · ${esc(story.source)}</span>
+        return `<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid ${BORDER_HAIRLINE};">
+          <div class="tag-neutral" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${INK_PRIMARY};margin-bottom:4px;">
+            ${esc(story.topic)}${weightLabel} <span class="txt-muted" style="color:${INK_MUTED};font-weight:500;">· ${story.region} · ${esc(story.source)}</span>
           </div>
-          <div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:${SLATE_900};margin-bottom:6px;">${titleHtml}</div>
-          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};margin-bottom:7px;">${esc(story.summary)}</div>
+          <div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:${INK_PRIMARY};margin-bottom:6px;">${titleHtml}</div>
+          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${INK_BODY};margin-bottom:7px;">${esc(story.summary)}</div>
           ${analysisHtml}
         </div>`;
       });
@@ -312,14 +321,14 @@ export function renderPreviewNewsletterHtml(
         const weightPct = Math.round(
           (profile.topics.find((t) => t.name === topicName)?.weight || 0) * 100
         );
-        return `<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid ${SLATE_200};">
-          <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">
-            ${esc(topicName)} (${weightPct}% weight) <span class="txt-muted" style="color:${SLATE_500};font-weight:500;">· ${sample.region} · ${esc(sample.source)}</span>
+        return `<div class="row-bdr" style="padding:14px 0;border-bottom:1px solid ${BORDER_HAIRLINE};">
+          <div class="tag-neutral" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${INK_PRIMARY};margin-bottom:4px;">
+            ${esc(topicName)} (${weightPct}% weight) <span class="txt-muted" style="color:${INK_MUTED};font-weight:500;">· ${sample.region} · ${esc(sample.source)}</span>
           </div>
-          <div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:${SLATE_900};margin-bottom:6px;">${esc(sample.headline)}</div>
-          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};margin-bottom:7px;">${esc(sample.summary)}</div>
-          <div class="txt-sub blue-rule" style="font-size:14px;line-height:1.6;color:${SLATE_700};padding-left:11px;border-left:2px solid ${BLUE};">
-            <strong class="txt-main" style="color:${SLATE_900};">Analysis:</strong> ${esc(sample.analysis)}
+          <div class="txt-main" style="font-size:16px;font-weight:700;line-height:1.35;color:${INK_PRIMARY};margin-bottom:6px;">${esc(sample.headline)}</div>
+          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${INK_BODY};margin-bottom:7px;">${esc(sample.summary)}</div>
+          <div class="txt-sub accent-rule" style="font-size:14px;line-height:1.6;color:${INK_SUB};padding-left:11px;border-left:2px solid ${INK_BODY};">
+            <strong class="txt-main" style="color:${INK_PRIMARY};">Analysis:</strong> ${esc(sample.analysis)}
           </div>
         </div>`;
       });
@@ -334,8 +343,8 @@ export function renderPreviewNewsletterHtml(
     stockHtml =
       sectionHeading("Stock of the Day", topM()) +
       `<div style="padding:6px 0 10px 0;">
-        <div style="margin-bottom:4px;"><span class="txt-main" style="font-size:14px;font-weight:800;color:${SLATE_900};">Featured Mover</span> <span class="link-blue" style="color:${BLUE};font-weight:700;">(TICKER)</span> <span style="font-size:13px;font-weight:700;color:#16a34a;margin-left:4px;">+6.40%</span></div>
-        <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};">Highlights the biggest single-stock catalyst of the day with a verified 5-day price chart, leaning toward ${esc(pref)} when competing movers are comparable, plus up to ${profile.stock_of_the_day.other_movers_max} brief Other Notable Movers.</div>
+        <div style="margin-bottom:4px;"><span class="txt-main" style="font-size:14px;font-weight:800;color:${INK_PRIMARY};">Featured Mover</span> <span class="txt-body" style="color:${INK_BODY};font-weight:700;">(TICKER)</span> <span class="chg-pos" style="font-size:13px;font-weight:700;color:${MOVE_UP};margin-left:4px;">+6.40%</span></div>
+        <div class="txt-body" style="font-size:14px;line-height:1.6;color:${INK_BODY};">Highlights the biggest single-stock catalyst of the day with a verified 5-day price chart, leaning toward ${esc(pref)} when competing movers are comparable, plus up to ${profile.stock_of_the_day.other_movers_max} brief Other Notable Movers.</div>
       </div>`;
   }
 
@@ -348,9 +357,9 @@ export function renderPreviewNewsletterHtml(
       .slice(0, 3)
       .map(
         (s) =>
-          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${SLATE_200};">
-            <div class="accent-lbl" style="font-size:11px;font-weight:700;color:${NAVY};text-transform:uppercase;letter-spacing:0.05em;">${esc(s.topic)} · ${esc(s.source)}</div>
-            <div style="font-size:14px;font-weight:700;margin-top:2px;"><a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(s.title)}</a></div>
+          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${BORDER_HAIRLINE};">
+            <div class="accent-lbl" style="font-size:11px;font-weight:700;color:${INK_PRIMARY};text-transform:uppercase;letter-spacing:0.05em;">${esc(s.topic)} · ${esc(s.source)}</div>
+            <div style="font-size:14px;font-weight:700;margin-top:2px;"><a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${INK_PRIMARY};text-decoration:none;">${esc(s.title)}</a></div>
           </div>`
       )
       .join("");
@@ -360,13 +369,13 @@ export function renderPreviewNewsletterHtml(
         `<div style="padding:8px 0;">
           ${
             teamsLabel
-              ? `<div class="accent-lbl" style="font-size:11px;font-weight:700;color:${NAVY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Following: ${esc(teamsLabel)}</div>
-                 <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};">Includes major roster signings, trades, and coaching changes—plus ${profile.sports.include_game_recaps ? "concise prior-day box-score game recaps whenever your teams played yesterday." : "zero routine game clutter."}</div>`
+              ? `<div class="accent-lbl" style="font-size:11px;font-weight:700;color:${INK_PRIMARY};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Following: ${esc(teamsLabel)}</div>
+                 <div class="txt-body" style="font-size:14px;line-height:1.6;color:${INK_BODY};">Includes major roster signings, trades, and coaching changes—plus ${profile.sports.include_game_recaps ? "concise prior-day box-score game recaps whenever your teams played yesterday." : "zero routine game clutter."}</div>`
               : ""
           }
           ${
             profile.sports.include_team_sales
-              ? `<div class="txt-sub" style="font-size:13px;color:${SLATE_700};margin-top:6px;">Also tracking major NFL/NBA/MLB/NHL ownership &amp; team sales.</div>`
+              ? `<div class="txt-sub" style="font-size:13px;color:${INK_SUB};margin-top:6px;">Also tracking major NFL/NBA/MLB/NHL ownership &amp; team sales.</div>`
               : ""
           }
         </div>`);
@@ -381,9 +390,9 @@ export function renderPreviewNewsletterHtml(
       .slice(0, 3)
       .map(
         (s) =>
-          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${SLATE_200};">
-            <div class="link-blue" style="font-size:11px;font-weight:700;color:${BLUE};text-transform:uppercase;letter-spacing:0.05em;">${esc(s.topic)} · ${esc(s.source)}</div>
-            <div style="font-size:14px;font-weight:700;margin-top:2px;"><a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(s.title)}</a></div>
+          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${BORDER_HAIRLINE};">
+            <div class="tag-neutral" style="font-size:11px;font-weight:700;color:${INK_PRIMARY};text-transform:uppercase;letter-spacing:0.05em;">${esc(s.topic)} · ${esc(s.source)}</div>
+            <div style="font-size:14px;font-weight:700;margin-top:2px;"><a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${INK_PRIMARY};text-decoration:none;">${esc(s.title)}</a></div>
           </div>`
       )
       .join("");
@@ -391,8 +400,8 @@ export function renderPreviewNewsletterHtml(
       sectionHeading("Culture & Interests", topM()) +
       (liveMiscItems ||
         `<div style="padding:8px 0;">
-          <div class="link-blue" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};margin-bottom:4px;">${esc(chips)}</div>
-          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${SLATE_800};">Curated highlights on major releases, tours, box-office milestones, and notable developments across ${esc(chips)}—always filtered to skip clickbait and gossip.</div>
+          <div class="tag-neutral" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${INK_PRIMARY};margin-bottom:4px;">${esc(chips)}</div>
+          <div class="txt-body" style="font-size:14px;line-height:1.6;color:${INK_BODY};">Curated highlights on major releases, tours, box-office milestones, and notable developments across ${esc(chips)}—always filtered to skip clickbait and gossip.</div>
         </div>`);
   }
 
@@ -403,15 +412,15 @@ export function renderPreviewNewsletterHtml(
     const rows = extraStories
       .map(
         (s) =>
-          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${SLATE_200};">
-            <span class="link-blue" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${BLUE};">${esc(s.topic)}</span>
-            <span class="txt-muted" style="font-size:11px;color:${SLATE_500};"> · ${esc(s.source)}</span>
+          `<div class="row-bdr" style="padding:8px 0;border-bottom:1px solid ${BORDER_HAIRLINE};">
+            <span class="tag-neutral" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:${INK_PRIMARY};">${esc(s.topic)}</span>
+            <span class="txt-muted" style="font-size:11px;color:${INK_MUTED};"> · ${esc(s.source)}</span>
             <div style="font-size:13px;font-weight:600;margin-top:2px;line-height:1.4;">
-              <a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${SLATE_900};text-decoration:none;">${esc(s.title)} &rarr;</a>
+              <a class="txt-main" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer" style="color:${INK_PRIMARY};text-decoration:none;">${esc(s.title)} &rarr;</a>
             </div>
             ${
               s.analysis
-                ? `<div class="txt-sub" style="font-size:12px;line-height:1.5;color:${SLATE_700};margin-top:3px;"><strong class="txt-main" style="color:${SLATE_900};">Insight:</strong> ${esc(s.analysis)}</div>`
+                ? `<div class="txt-sub" style="font-size:12px;line-height:1.5;color:${INK_SUB};margin-top:3px;"><strong class="txt-main" style="color:${INK_PRIMARY};">Insight:</strong> ${esc(s.analysis)}</div>`
                 : ""
             }
           </div>`
@@ -421,7 +430,7 @@ export function renderPreviewNewsletterHtml(
   }
 
   const manageFooter = manageUrl
-    ? ` · <a class="link-blue" href="${esc(manageUrl)}" style="color:${BLUE};text-decoration:none;font-weight:600;">Manage preferences or unsubscribe</a>`
+    ? ` · <a class="link-neutral" href="${esc(manageUrl)}" style="color:${INK_PRIMARY};text-decoration:underline;font-weight:600;">Manage preferences or unsubscribe</a>`
     : "";
 
   return `<!DOCTYPE html>
@@ -430,36 +439,41 @@ export function renderPreviewNewsletterHtml(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
   <title>${esc(title)} — Preview</title>
   <style>
-    :root { color-scheme: light dark; }
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
     @media (prefers-color-scheme: dark) {
-      body, .page-bg { background-color: #0b1120 !important; color: #f1f5f9 !important; }
-      .card-bg { background-color: #111827 !important; border-color: #1f2937 !important; }
-      .aside-box { background-color: #1e293b !important; border-left-color: #60a5fa !important; }
-      .txt-main { color: #f8fafc !important; }
-      .txt-body { color: #e2e8f0 !important; }
-      .txt-sub { color: #cbd5e1 !important; }
-      .txt-muted { color: #94a3b8 !important; }
-      .sec-head { color: #60a5fa !important; border-bottom-color: #3b82f6 !important; }
-      .accent-lbl { color: #93c5fd !important; }
-      .link-blue { color: #60a5fa !important; }
-      .row-bdr { border-bottom-color: #1f2937 !important; }
-      .th-bdr { border-bottom-color: #334155 !important; }
-      .blue-rule { border-left-color: #60a5fa !important; }
+      body, .page-bg { background-color: #0a0a0a !important; color: #fafafa !important; }
+      .card-bg { background-color: #111111 !important; border-color: #262626 !important; }
+      .aside-box { background-color: #161616 !important; border-left-color: #fafafa !important; }
+      .txt-main { color: #fafafa !important; }
+      .txt-body { color: #d4d4d4 !important; }
+      .txt-sub { color: #b5b5b5 !important; }
+      .txt-muted { color: #a3a3a3 !important; }
+      .sec-head { color: #fafafa !important; border-bottom-color: #fafafa !important; }
+      .accent-lbl { color: #e5e5e5 !important; }
+      .tag-neutral { color: #e5e5e5 !important; }
+      .link-neutral { color: #fafafa !important; }
+      .row-bdr { border-bottom-color: #262626 !important; }
+      .top-bdr { border-top-color: #262626 !important; }
+      .th-bdr { border-bottom-color: #404040 !important; }
+      .accent-rule { border-left-color: #525252 !important; }
+      .chg-pos { color: #4ade80 !important; }
+      .chg-neg { color: #f87171 !important; }
     }
   </style>
 </head>
-<body class="page-bg" style="margin:0;padding:0;background-color:${BG_PAGE};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${SLATE_900};">
+<body class="page-bg" style="margin:0;padding:0;background-color:${BG_PAGE};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${INK_PRIMARY};">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="page-bg" style="background-color:${BG_PAGE};padding:16px 8px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card-bg" style="max-width:640px;background-color:${WHITE};border:1px solid ${SLATE_200};">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card-bg" style="max-width:640px;background-color:${WHITE};border:1px solid ${BORDER_HAIRLINE};">
           <tr>
-            <td class="row-bdr" style="padding:22px 24px 16px 24px;border-bottom:1px solid ${SLATE_200};">
-              <div class="accent-lbl" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:${NAVY};">${esc(title)}</div>
-              <div class="txt-main" style="font-size:22px;font-weight:800;color:${SLATE_900};margin-top:4px;">${esc(dateLabel)}</div>
-              <div class="txt-muted" style="font-size:12px;color:${SLATE_500};margin-top:4px;">Prepared for ${esc(readerName)} · ~${profile.format.target_read_minutes} min read · ${Math.round(profile.geography.us * 100)}% US / ${Math.round(profile.geography.global * 100)}% Global</div>
+            <td class="row-bdr" style="padding:22px 24px 16px 24px;border-bottom:1px solid ${BORDER_HAIRLINE};">
+              <div class="txt-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:${INK_MUTED};">${esc(title)}</div>
+              <div class="txt-main" style="font-size:22px;font-weight:800;color:${INK_PRIMARY};margin-top:4px;">${esc(dateLabel)}</div>
+              <div class="txt-muted" style="font-size:12px;color:${INK_MUTED};margin-top:4px;">Prepared for ${esc(readerName)} · ~${profile.format.target_read_minutes} min read · ${Math.round(profile.geography.us * 100)}% US / ${Math.round(profile.geography.global * 100)}% Global</div>
             </td>
           </tr>
           <tr>
@@ -472,7 +486,7 @@ export function renderPreviewNewsletterHtml(
               ${sportsHtml}
               ${miscHtml}
               ${moreHtml}
-              <div class="txt-muted row-bdr" style="margin-top:26px;padding-top:12px;border-top:1px solid ${SLATE_200};font-size:11px;color:${SLATE_500};">
+              <div class="txt-muted top-bdr" style="margin-top:26px;padding-top:12px;border-top:1px solid ${BORDER_HAIRLINE};font-size:11px;color:${INK_MUTED};">
                 Delivered ${profile.delivery.weekdays_only ? "on US trading days" : "daily"} at ${esc(profile.delivery.time_et)} ET.${manageFooter}
               </div>
             </td>
@@ -493,8 +507,8 @@ export function renderWelcomeEmailHtml(
     .map(
       (t) =>
         `<tr>
-          <td style="padding:7px 0;border-bottom:1px solid ${SLATE_200};font-size:14px;color:${SLATE_900};font-weight:600;">${esc(t.name)}</td>
-          <td style="padding:7px 0;border-bottom:1px solid ${SLATE_200};font-size:14px;color:${BLUE};text-align:right;font-weight:700;">${Math.round(t.weight * 100)}%</td>
+          <td class="txt-main row-bdr" style="padding:7px 0;border-bottom:1px solid ${BORDER_HAIRLINE};font-size:14px;color:${INK_PRIMARY};font-weight:600;">${esc(t.name)}</td>
+          <td class="txt-muted row-bdr" style="padding:7px 0;border-bottom:1px solid ${BORDER_HAIRLINE};font-size:14px;color:${INK_BODY};text-align:right;font-weight:700;font-variant-numeric:tabular-nums;">${Math.round(t.weight * 100)}%</td>
         </tr>`
     )
     .join("");
@@ -510,30 +524,50 @@ export function renderWelcomeEmailHtml(
 
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
-<body style="margin:0;padding:0;background-color:${BG_PAGE};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${SLATE_900};">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${BG_PAGE};padding:20px 8px;">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    @media (prefers-color-scheme: dark) {
+      body, .page-bg { background-color: #0a0a0a !important; color: #fafafa !important; }
+      .card-bg { background-color: #111111 !important; border-color: #262626 !important; }
+      .aside-box { background-color: #161616 !important; border-left-color: #fafafa !important; }
+      .txt-main { color: #fafafa !important; }
+      .txt-body { color: #d4d4d4 !important; }
+      .txt-sub { color: #b5b5b5 !important; }
+      .txt-muted { color: #a3a3a3 !important; }
+      .sec-head { color: #fafafa !important; border-bottom-color: #fafafa !important; }
+      .row-bdr { border-bottom-color: #262626 !important; }
+      .btn-primary { background-color: #fafafa !important; color: #0a0a0a !important; }
+    }
+  </style>
+</head>
+<body class="page-bg" style="margin:0;padding:0;background-color:${BG_PAGE};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${INK_PRIMARY};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="page-bg" style="background-color:${BG_PAGE};padding:20px 8px;">
     <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:${WHITE};border:1px solid ${SLATE_200};">
-        <tr><td style="padding:24px 24px 16px 24px;border-bottom:1px solid ${SLATE_200};">
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:${NAVY};">${esc(profile.newsletter_title)}</div>
-          <div style="font-size:22px;font-weight:800;color:${SLATE_900};margin-top:4px;">Your daily briefing is live, ${esc(profile.user.name)}.</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card-bg" style="max-width:600px;background-color:${WHITE};border:1px solid ${BORDER_HAIRLINE};">
+        <tr><td class="row-bdr" style="padding:24px 24px 16px 24px;border-bottom:1px solid ${BORDER_HAIRLINE};">
+          <div class="txt-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:${INK_MUTED};">${esc(profile.newsletter_title)}</div>
+          <div class="txt-main" style="font-size:22px;font-weight:800;color:${INK_PRIMARY};margin-top:4px;">Your daily briefing is live, ${esc(profile.user.name)}.</div>
         </td></tr>
         <tr><td style="padding:20px 24px 26px 24px;">
-          <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:${SLATE_800};">
+          <p class="txt-body" style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:${INK_BODY};">
             We've saved your personalized editorial profile. Starting on the next scheduled edition (${profile.delivery.weekdays_only ? "US trading days" : "daily"} around ${esc(profile.delivery.time_et)} ET), your custom newsletter will arrive right here in your inbox.
           </p>
           ${sectionHeading("Your Topic Weightings", 16)}
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:14px;">
             <tbody>${topicRows}</tbody>
           </table>
-          <div style="font-size:13px;line-height:1.6;color:${SLATE_700};background:${SLATE_50};border-left:3px solid ${NAVY};padding:12px 14px;margin-bottom:18px;">
-            <div><strong>Geography:</strong> ${Math.round(profile.geography.us * 100)}% Domestic (US) / ${Math.round(profile.geography.global * 100)}% International</div>
-            ${marketLabels ? `<div><strong>Tracked Markets &amp; Commodities:</strong> ${esc(marketLabels)}</div>` : ""}
-            ${miscLabels ? `<div><strong>Sports &amp; Culture:</strong> ${esc(miscLabels)}</div>` : ""}
-            <div><strong>Target Length:</strong> ~${profile.format.target_read_minutes} min read (${profile.format.stories.max} top stories)</div>
+          <div class="aside-box txt-sub" style="font-size:13px;line-height:1.6;color:${INK_SUB};background:${BG_SUBTLE};border-left:3px solid ${INK_PRIMARY};padding:12px 14px;margin-bottom:18px;">
+            <div><strong class="txt-main" style="color:${INK_PRIMARY};">Geography:</strong> ${Math.round(profile.geography.us * 100)}% Domestic (US) / ${Math.round(profile.geography.global * 100)}% International</div>
+            ${marketLabels ? `<div><strong class="txt-main" style="color:${INK_PRIMARY};">Tracked Markets &amp; Commodities:</strong> ${esc(marketLabels)}</div>` : ""}
+            ${miscLabels ? `<div><strong class="txt-main" style="color:${INK_PRIMARY};">Sports &amp; Culture:</strong> ${esc(miscLabels)}</div>` : ""}
+            <div><strong class="txt-main" style="color:${INK_PRIMARY};">Target Length:</strong> ~${profile.format.target_read_minutes} min read (${profile.format.stories.max} top stories)</div>
           </div>
-          <a href="${esc(manageUrl)}" style="display:inline-block;background-color:${NAVY};color:${WHITE};text-decoration:none;font-size:14px;font-weight:600;padding:11px 18px;border-radius:6px;">
+          <a class="btn-primary" href="${esc(manageUrl)}" style="display:inline-block;background-color:${INK_PRIMARY};color:${WHITE};text-decoration:none;font-size:14px;font-weight:600;padding:11px 18px;border-radius:6px;">
             Manage Preferences &amp; Past Issues &rarr;
           </a>
         </td></tr>
