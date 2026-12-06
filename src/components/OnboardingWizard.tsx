@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   Eye,
+  LayoutDashboard,
   Plus,
   X,
 } from "lucide-react";
@@ -84,6 +86,7 @@ export function OnboardingWizard() {
 
   const [teamInput, setTeamInput] = useState("");
   const [sliderValues, setSliderValues] = useState<Record<string, number>>({});
+  const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -135,7 +138,8 @@ export function OnboardingWizard() {
 
   useEffect(() => {
     if (!hydrated) return;
-    persistDraft();
+    const timer = window.setTimeout(() => persistDraft(), 250);
+    return () => window.clearTimeout(timer);
   }, [hydrated, persistDraft]);
 
   const goToStep = useCallback(
@@ -212,34 +216,45 @@ export function OnboardingWizard() {
   const getSliderValue = (topicName: string, fallbackWeight: number) =>
     sliderValues[topicName] ?? Math.round(fallbackWeight * 100);
 
+  const commitSliderWeights = useCallback((nextSliders: Record<string, number>) => {
+    setProfile((prev) => {
+      const total = prev.topics.reduce(
+        (acc, t) => acc + Math.max(0, nextSliders[t.name] ?? Math.round(t.weight * 100)),
+        0
+      );
+      return normalizeProfile({
+        ...prev,
+        topics: prev.topics.map((t) => {
+          const raw = nextSliders[t.name] ?? Math.round(t.weight * 100);
+          return {
+            ...t,
+            weight: total > 0 ? Math.max(0.01, raw / total) : 1 / prev.topics.length,
+          };
+        }),
+      });
+    });
+  }, []);
+
   const updateTopicWeight = (topicName: string, targetPct: number) => {
     const val = Math.min(100, Math.max(0, Math.round(targetPct)));
-    const nextSliders: Record<string, number> = { ...sliderValues };
-    for (const t of profile.topics) {
-      if (nextSliders[t.name] === undefined) {
-        nextSliders[t.name] = Math.round(t.weight * 100);
+    setSliderValues((prev) => {
+      const next: Record<string, number> = { ...prev };
+      for (const t of profile.topics) {
+        if (next[t.name] === undefined) {
+          next[t.name] = Math.round(t.weight * 100);
+        }
       }
-    }
-    nextSliders[topicName] = val;
-    setSliderValues(nextSliders);
-
-    const total = profile.topics.reduce(
-      (acc, t) => acc + Math.max(0, nextSliders[t.name] ?? 0),
-      0
-    );
-    setProfile((prev) =>
-      normalizeProfile({
-        ...prev,
-        topics: prev.topics.map((t) => ({
-          ...t,
-          weight:
-            total > 0
-              ? Math.max(0.01, (nextSliders[t.name] ?? 0) / total)
-              : 1 / prev.topics.length,
-        })),
-      })
-    );
+      next[topicName] = val;
+      return next;
+    });
   };
+
+  // Sync normalized weights to profile cleanly once dragging pauses/ends
+  useEffect(() => {
+    if (Object.keys(sliderValues).length === 0) return;
+    if (isDraggingSlider) return;
+    commitSliderWeights(sliderValues);
+  }, [sliderValues, isDraggingSlider, commitSliderWeights]);
 
   const resetEqualWeights = () => {
     const equalPct = Math.round(100 / Math.max(1, profile.topics.length));
@@ -247,6 +262,7 @@ export function OnboardingWizard() {
     for (const t of profile.topics) {
       nextSliders[t.name] = equalPct;
     }
+    setIsDraggingSlider(false);
     setSliderValues(nextSliders);
     setProfile((prev) => {
       const equal = 1 / prev.topics.length;
@@ -394,7 +410,7 @@ export function OnboardingWizard() {
       {/* Silky top progress line */}
       <div className="fixed inset-x-0 top-0 z-40 h-[2px] bg-[#F0F0F0] dark:bg-[#1A1A1A]">
         <div
-          className="h-full bg-[#111111] transition-all duration-500 ease-out dark:bg-white"
+          className="h-full bg-[#111111] transition-[width] duration-200 ease-out dark:bg-white"
           style={{ width: `${progressPct}%` }}
         />
       </div>
@@ -447,8 +463,26 @@ export function OnboardingWizard() {
             })}
           </nav>
 
-          {/* Ghost Controls: Preview + Theme Toggle */}
+          {/* Ghost Controls: Dashboard + Preview + Theme Toggle */}
           <div className="flex items-center gap-1">
+            <Link
+              href="/dashboard"
+              onClick={() => {
+                persistDraft();
+                try {
+                  localStorage.setItem(
+                    "briefing_studio_dashboard_profile_v1",
+                    JSON.stringify(profile)
+                  );
+                } catch {
+                  // ignore
+                }
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              <span>Dashboard</span>
+            </Link>
             <button
               type="button"
               onClick={openPreview}
@@ -520,19 +554,26 @@ export function OnboardingWizard() {
                   )}
                 </div>
 
-                {/* Live tactile proportional stacked bar */}
+                {/* Live 1:1 proportional stacked bar */}
                 {profile.topics.length > 1 && (
                   <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full">
-                    {profile.topics.map((topic, idx) => (
-                      <div
-                        key={topic.name}
-                        className={`h-full rounded-full transition-all duration-150 ${
-                          SEGMENT_SHADES[idx % SEGMENT_SHADES.length]
-                        }`}
-                        style={{ width: `${Math.max(4, topic.weight * 100)}%` }}
-                        title={`${topic.name}: ${Math.round(topic.weight * 100)}%`}
-                      />
-                    ))}
+                    {profile.topics.map((topic, idx) => {
+                      const rawVal = getSliderValue(topic.name, topic.weight);
+                      const allZero = profile.topics.every(
+                        (t) => getSliderValue(t.name, t.weight) === 0
+                      );
+                      const flexVal = allZero ? 1 : Math.max(0.001, rawVal);
+                      return (
+                        <div
+                          key={topic.name}
+                          className={`h-full rounded-full ${
+                            isDraggingSlider ? "" : "transition-[flex-grow] duration-200 ease-out"
+                          } ${SEGMENT_SHADES[idx % SEGMENT_SHADES.length]}`}
+                          style={{ flexGrow: flexVal, flexBasis: 0 }}
+                          title={`${topic.name}: ${rawVal}%`}
+                        />
+                      );
+                    })}
                   </div>
                 )}
 
@@ -562,6 +603,10 @@ export function OnboardingWizard() {
                           max={100}
                           step={1}
                           value={sliderPct}
+                          onPointerDown={() => setIsDraggingSlider(true)}
+                          onPointerUp={() => setIsDraggingSlider(false)}
+                          onPointerCancel={() => setIsDraggingSlider(false)}
+                          onBlur={() => setIsDraggingSlider(false)}
                           onChange={(e) => updateTopicWeight(topic.name, Number(e.target.value))}
                           aria-label={`${topic.name} weight`}
                           className="studio-slider w-full"
