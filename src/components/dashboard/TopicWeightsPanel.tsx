@@ -1,18 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  Globe,
-  Lock,
-  Plus,
-  RotateCcw,
-  Sparkles,
-  Trash2,
-  Unlock,
-  X,
-} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, ChevronDown, Plus, X } from "lucide-react";
 import { TOPIC_CATALOG, normalizeProfile } from "@/lib/catalog";
 import type { NewsletterProfile } from "@/lib/types";
 import { CustomTopicDesk } from "@/components/CustomTopicDesk";
@@ -24,10 +13,10 @@ interface TopicWeightsPanelProps {
 
 const SEGMENT_SHADES = [
   "bg-[#171717] dark:bg-[#FAFAFA]",
-  "bg-[#525252] dark:bg-[#BDBDBD]",
+  "bg-[#525252] dark:bg-[#B5B5B5]",
   "bg-[#8A8A8A] dark:bg-[#7A7A7A]",
-  "bg-[#B5B5B5] dark:bg-[#4D4D4D]",
-  "bg-[#D4D4D4] dark:bg-[#333333]",
+  "bg-[#B8B8B8] dark:bg-[#525252]",
+  "bg-[#D4D4D4] dark:bg-[#383838]",
 ];
 
 const GEO_PRESETS = [
@@ -35,83 +24,78 @@ const GEO_PRESETS = [
   { label: "70% US", us: 0.7 },
   { label: "50 / 50", us: 0.5 },
   { label: "30% US", us: 0.3 },
-  { label: "10% US", us: 0.1 },
 ];
-
-const STANDARD_TOPIC_SET = new Set(TOPIC_CATALOG.map((t) => t.name.toLowerCase()));
 
 export function TopicWeightsPanel({
   profile,
   onChangeProfile,
 }: TopicWeightsPanelProps) {
-  const [lockedTopics, setLockedTopics] = useState<Set<string>>(() => new Set());
+  const [sliderValues, setSliderValues] = useState<Record<string, number>>({});
+  const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const [expandedTopic, setExpandedTopic] = useState<string | null>(null);
   const [newFocusDraft, setNewFocusDraft] = useState<Record<string, string>>({});
   const [newTermDraft, setNewTermDraft] = useState<Record<string, string>>({});
-  const [customName, setCustomName] = useState("");
-  const [customTerms, setCustomTerms] = useState("");
-  const [showAiDesk, setShowAiDesk] = useState(false);
   const [ignoreInput, setIgnoreInput] = useState("");
+  const [showCustomDesk, setShowCustomDesk] = useState(false);
 
-  const toggleLock = (name: string) => {
-    setLockedTopics((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
+  const getSliderValue = (topicName: string, fallbackWeight: number) =>
+    sliderValues[topicName] ?? Math.round(fallbackWeight * 100);
+
+  const commitSliderWeights = useCallback(
+    (nextSliders: Record<string, number>) => {
+      const total = profile.topics.reduce(
+        (acc, t) => acc + Math.max(0, nextSliders[t.name] ?? Math.round(t.weight * 100)),
+        0
+      );
+      onChangeProfile(
+        normalizeProfile({
+          ...profile,
+          topics: profile.topics.map((t) => {
+            const raw = nextSliders[t.name] ?? Math.round(t.weight * 100);
+            return {
+              ...t,
+              weight: total > 0 ? Math.max(0.01, raw / total) : 1 / profile.topics.length,
+            };
+          }),
+        })
+      );
+    },
+    [profile, onChangeProfile]
+  );
+
+  useEffect(() => {
+    if (Object.keys(sliderValues).length === 0) return;
+    if (isDraggingSlider) return;
+    commitSliderWeights(sliderValues);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sliderValues, isDraggingSlider]);
+
+  const topicNamesKey = profile.topics.map((t) => t.name).join("|");
+  useEffect(() => {
+    setSliderValues({});
+  }, [topicNamesKey]);
+
+  const updateTopicWeight = (topicName: string, targetPct: number) => {
+    const val = Math.min(100, Math.max(0, Math.round(targetPct)));
+    setSliderValues((prev) => {
+      const next: Record<string, number> = { ...prev };
+      for (const t of profile.topics) {
+        if (next[t.name] === undefined) {
+          next[t.name] = Math.round(t.weight * 100);
+        }
+      }
+      next[topicName] = val;
       return next;
     });
   };
 
-  const updateTopicWeight = (topicName: string, targetPct: number) => {
-    if (profile.topics.length <= 1) return;
-
-    const lockedOthers = profile.topics.filter(
-      (t) => t.name !== topicName && lockedTopics.has(t.name)
-    );
-    const unlockedOthers = profile.topics.filter(
-      (t) => t.name !== topicName && !lockedTopics.has(t.name)
-    );
-
-    const lockedSum = lockedOthers.reduce((acc, t) => acc + t.weight, 0);
-    const maxAllowed = Math.max(0.05, 1 - lockedSum - unlockedOthers.length * 0.05);
-    const targetWeight = Math.min(maxAllowed, Math.max(0.05, targetPct / 100));
-
-    if (unlockedOthers.length === 0) {
-      // If every other topic is locked, rebalance all other topics proportionally
-      const allOthers = profile.topics.filter((t) => t.name !== topicName);
-      const othersSum = allOthers.reduce((acc, t) => acc + t.weight, 0) || 1;
-      const remainder = Math.max(0.05, 1 - targetWeight);
-      onChangeProfile(
-        normalizeProfile({
-          ...profile,
-          topics: profile.topics.map((t) =>
-            t.name === topicName
-              ? { ...t, weight: targetWeight }
-              : { ...t, weight: (t.weight / othersSum) * remainder }
-          ),
-        })
-      );
-      return;
-    }
-
-    const remainderForUnlocked = Math.max(0.05 * unlockedOthers.length, 1 - lockedSum - targetWeight);
-    const unlockedSum = unlockedOthers.reduce((acc, t) => acc + t.weight, 0) || 1;
-
-    onChangeProfile(
-      normalizeProfile({
-        ...profile,
-        topics: profile.topics.map((t) => {
-          if (t.name === topicName) return { ...t, weight: targetWeight };
-          if (lockedTopics.has(t.name)) return t;
-          return { ...t, weight: (t.weight / unlockedSum) * remainderForUnlocked };
-        }),
-      })
-    );
-  };
-
   const resetEqualWeights = () => {
+    const equalPct = Math.round(100 / Math.max(1, profile.topics.length));
+    const nextSliders: Record<string, number> = {};
+    for (const t of profile.topics) nextSliders[t.name] = equalPct;
+    setIsDraggingSlider(false);
+    setSliderValues(nextSliders);
     const equal = 1 / profile.topics.length;
-    setLockedTopics(new Set());
     onChangeProfile(
       normalizeProfile({
         ...profile,
@@ -124,13 +108,9 @@ export function TopicWeightsPanel({
     const exists = profile.topics.some(
       (t) => t.name.toLowerCase() === topicName.toLowerCase()
     );
+    setSliderValues({});
     if (exists) {
       if (profile.topics.length <= 1) return;
-      setLockedTopics((prev) => {
-        const next = new Set(prev);
-        next.delete(topicName);
-        return next;
-      });
       onChangeProfile(
         normalizeProfile({
           ...profile,
@@ -152,11 +132,7 @@ export function TopicWeightsPanel({
         ...profile,
         topics: [
           ...scaled,
-          {
-            name: topicName,
-            weight: addedWeight,
-            focus: cat?.defaultFocus || [],
-          },
+          { name: topicName, weight: addedWeight, focus: cat?.defaultFocus || [] },
         ],
       })
     );
@@ -226,45 +202,6 @@ export function TopicWeightsPanel({
     );
   };
 
-  const addCustomTopic = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanName = customName.trim();
-    if (!cleanName) return;
-    if (profile.topics.some((t) => t.name.toLowerCase() === cleanName.toLowerCase())) {
-      setCustomName("");
-      return;
-    }
-    const parsedTerms = customTerms
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const addedWeight = 1 / (profile.topics.length + 1);
-    const scaled = profile.topics.map((t) => ({
-      ...t,
-      weight: t.weight * (1 - addedWeight),
-    }));
-    onChangeProfile(
-      normalizeProfile({
-        ...profile,
-        topics: [
-          ...scaled,
-          {
-            name: cleanName,
-            weight: addedWeight,
-            focus:
-              parsedTerms.length > 0
-                ? [`Key reporting and market moves on ${parsedTerms.join(", ")}`]
-                : [`High-signal developments, deals, and analysis in ${cleanName}`],
-            search_terms: parsedTerms.length > 0 ? parsedTerms : [cleanName],
-          },
-        ],
-      })
-    );
-    setCustomName("");
-    setCustomTerms("");
-    setExpandedTopic(cleanName);
-  };
-
   const setUsShare = (usDecimal: number) => {
     const us = Math.min(1, Math.max(0, Number(usDecimal.toFixed(2))));
     onChangeProfile(
@@ -284,10 +221,7 @@ export function TopicWeightsPanel({
       return;
     }
     onChangeProfile(
-      normalizeProfile({
-        ...profile,
-        ignore: [...profile.ignore, clean],
-      })
+      normalizeProfile({ ...profile, ignore: [...profile.ignore, clean] })
     );
     setIgnoreInput("");
   };
@@ -301,193 +235,181 @@ export function TopicWeightsPanel({
     );
   };
 
-  const activeTopicNames = new Set(profile.topics.map((t) => t.name.toLowerCase()));
+  const weightsAreUnequal =
+    profile.topics.length > 1 &&
+    profile.topics.some(
+      (t) => Math.abs(t.weight - 1 / profile.topics.length) > 0.03
+    );
+
+  // Borderless tonal chips — zero decorative box outlines
+  const chipClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.96] ${
+      active
+        ? "bg-[#111111] text-white dark:bg-white dark:text-[#0A0A0A]"
+        : "bg-[#F4F4F4] text-[#404040] hover:bg-[#EAEAEA] hover:text-[#111111] dark:bg-[#171717] dark:text-[#C7C7C7] dark:hover:bg-[#222222] dark:hover:text-white"
+    }`;
+
+  // Borderless flat surface input
+  const inputClass =
+    "h-10 flex-1 rounded-full border-0 bg-[#F4F4F4] px-4 text-sm text-[#111111] placeholder:text-[#8A8A8A] transition-colors focus:bg-[#EDEDED] focus:outline-none dark:bg-[#171717] dark:text-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:bg-[#1F1F1F]";
+
+  const iconBtnClass =
+    "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] transition-colors hover:bg-[#E5E5E5] hover:text-[#111111] disabled:opacity-30 dark:bg-[#171717] dark:text-[#A3A3A3] dark:hover:bg-[#242424] dark:hover:text-white";
 
   return (
-    <div className="space-y-6">
-      {/* Section 1: Active Topic Weightings & Fine-Tuning */}
-      <section className="rounded-2xl border border-[#E5E5E5] bg-white p-6 dark:border-[#262626] dark:bg-[#0E0E0E]">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] dark:text-[#A3A3A3]">
-              Coverage Allocation
-            </p>
-            <h2 className="mt-0.5 font-serif text-2xl font-bold tracking-tight text-[#111111] dark:text-[#FAFAFA]">
-              Topic Weights &amp; Focus Areas
-            </h2>
-            <p className="mt-1 text-xs text-[#525252] dark:text-[#A3A3A3]">
-              Drag sliders to rebalance story slots across your email edition and More Stories feed. Lock any topic to keep its share fixed.
-            </p>
-          </div>
-          {profile.topics.length > 1 && (
+    <div className="space-y-12">
+      <h1 className="font-serif text-3xl font-bold tracking-tight text-[#111111] dark:text-[#FAFAFA]">
+        Topics &amp; weights
+      </h1>
+
+      {/* 1. Beats Picker — borderless tonal chips */}
+      <section className="space-y-3.5">
+        <span className="block font-mono text-[11px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+          Beats
+        </span>
+        <div className="flex flex-wrap gap-2">
+          {TOPIC_CATALOG.map((cat) => {
+            const selected = profile.topics.some(
+              (t) => t.name.toLowerCase() === cat.name.toLowerCase()
+            );
+            return (
+              <button
+                key={cat.name}
+                type="button"
+                onClick={() => toggleCatalogTopic(cat.name)}
+                aria-pressed={selected}
+                className={chipClass(selected)}
+              >
+                <span>{cat.name}</span>
+                {selected && <Check className="animate-check-pop h-3.5 w-3.5" />}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. Zero-Lag Independent Sliders + 1:1 flex-grow Bar */}
+      <section className="space-y-5">
+        <div className="flex items-center justify-between">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+            Weights
+          </span>
+          {weightsAreUnequal && (
             <button
               type="button"
               onClick={resetEqualWeights}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E5E5E5] px-3 text-xs font-medium text-[#525252] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#262626] dark:text-[#A3A3A3] dark:hover:border-white dark:hover:text-white"
+              className="text-xs text-[#8A8A8A] transition-colors hover:text-[#111111] dark:text-[#737373] dark:hover:text-white"
             >
-              <RotateCcw className="h-3 w-3" />
-              <span>Equalize</span>
+              Reset equal
             </button>
           )}
         </div>
 
-        {/* Visual Proportional Allocation Bar */}
-        <div className="mt-5">
-          <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#EFEFEF] dark:bg-[#1E1E1E]">
-            {profile.topics.map((topic, idx) => (
-              <div
-                key={topic.name}
-                style={{ width: `${Math.max(4, Math.round(topic.weight * 100))}%` }}
-                title={`${topic.name}: ${Math.round(topic.weight * 100)}%`}
-                className={`h-full transition-all duration-200 ${
-                  SEGMENT_SHADES[idx % SEGMENT_SHADES.length]
-                } ${idx > 0 ? "border-l border-white dark:border-[#0E0E0E]" : ""}`}
-              />
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#525252] dark:text-[#A3A3A3]">
-            {profile.topics.map((topic, idx) => (
-              <span key={topic.name} className="inline-flex items-center gap-1.5">
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${
-                    SEGMENT_SHADES[idx % SEGMENT_SHADES.length]
-                  }`}
+        {profile.topics.length > 1 && (
+          <div className="flex h-2 w-full gap-1 overflow-hidden rounded-full">
+            {profile.topics.map((topic, idx) => {
+              const rawVal = getSliderValue(topic.name, topic.weight);
+              const allZero = profile.topics.every(
+                (t) => getSliderValue(t.name, t.weight) === 0
+              );
+              const flexVal = allZero ? 1 : Math.max(0.001, rawVal);
+              return (
+                <div
+                  key={topic.name}
+                  className={`h-full rounded-full ${
+                    isDraggingSlider ? "" : "transition-[flex-grow] duration-200 ease-out"
+                  } ${SEGMENT_SHADES[idx % SEGMENT_SHADES.length]}`}
+                  style={{ flexGrow: flexVal, flexBasis: 0 }}
+                  title={`${topic.name}: ${rawVal}%`}
                 />
-                <span>{topic.name}</span>
-                <span className="font-mono tabular-nums">{Math.round(topic.weight * 100)}%</span>
-              </span>
-            ))}
+              );
+            })}
           </div>
-        </div>
+        )}
 
-        {/* Per-Topic Weight Sliders + Expandable Interest Editor */}
-        <div className="mt-6 space-y-3">
-          {profile.topics.map((topic) => {
-            const pct = Math.round(topic.weight * 100);
-            const isLocked = lockedTopics.has(topic.name);
+        <div className="space-y-6 pt-1">
+          {profile.topics.map((topic, idx) => {
+            const sliderPct = getSliderValue(topic.name, topic.weight);
             const isExpanded = expandedTopic === topic.name;
-            const isCustom = !STANDARD_TOPIC_SET.has(topic.name.toLowerCase());
-            const estSlots = Math.max(
-              1,
-              Math.round(topic.weight * profile.format.stories.max)
-            );
 
             return (
-              <div
-                key={topic.name}
-                className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4 transition-colors dark:border-[#242424] dark:bg-[#141414]"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#111111] dark:text-[#FAFAFA]">
+              <div key={topic.name} className="space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-2.5">
+                    {profile.topics.length > 1 && (
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          SEGMENT_SHADES[idx % SEGMENT_SHADES.length]
+                        }`}
+                      />
+                    )}
+                    <span className="font-medium text-[#111111] dark:text-[#FAFAFA]">
                       {topic.name}
                     </span>
-                    {isCustom && (
-                      <span className="rounded-full border border-[#D4D4D4] px-2 py-0.5 text-[10px] font-medium text-[#525252] dark:border-[#404040] dark:text-[#A3A3A3]">
-                        Custom
-                      </span>
-                    )}
-                    <span className="text-[11px] text-[#737373] dark:text-[#A3A3A3]">
-                      ~{estSlots} {estSlots === 1 ? "story" : "stories"}/edition
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <span className="min-w-[44px] text-right font-mono text-sm font-bold text-[#111111] tabular-nums dark:text-[#FAFAFA]">
-                      {pct}%
-                    </span>
-
-                    {profile.topics.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => toggleLock(topic.name)}
-                        title={isLocked ? "Unlock weight" : "Lock weight"}
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                          isLocked
-                            ? "border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#0A0A0A]"
-                            : "border-transparent text-[#737373] hover:border-[#D4D4D4] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:border-[#404040] dark:hover:text-white"
-                        }`}
-                      >
-                        {isLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                      </button>
-                    )}
-
                     <button
                       type="button"
-                      onClick={() =>
-                        setExpandedTopic(isExpanded ? null : topic.name)
-                      }
-                      className="inline-flex h-7 items-center gap-1 rounded-full border border-[#E5E5E5] bg-white px-2.5 text-[11px] font-medium text-[#404040] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#2A2A2A] dark:bg-[#0E0E0E] dark:text-[#D4D4D4]"
+                      onClick={() => setExpandedTopic(isExpanded ? null : topic.name)}
+                      className="inline-flex items-center gap-0.5 text-xs text-[#8A8A8A] transition-colors hover:text-[#111111] dark:text-[#737373] dark:hover:text-white"
                     >
-                      <span>Interests</span>
+                      <span>Focus</span>
                       <ChevronDown
                         className={`h-3 w-3 transition-transform ${
                           isExpanded ? "rotate-180" : ""
                         }`}
                       />
                     </button>
-
-                    {profile.topics.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => toggleCatalogTopic(topic.name)}
-                        title={`Remove ${topic.name}`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#737373] transition-colors hover:bg-[#EFEFEF] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:bg-[#222222] dark:hover:text-white"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
                   </div>
+
+                  <span className="font-mono text-xs text-[#525252] tabular-nums dark:text-[#A3A3A3]">
+                    {sliderPct}%
+                  </span>
                 </div>
 
-                {/* Tactile Slider */}
                 {profile.topics.length > 1 && (
-                  <div className="mt-3 flex items-center gap-3">
-                    <input
-                      type="range"
-                      min={5}
-                      max={85}
-                      step={1}
-                      value={pct}
-                      disabled={isLocked}
-                      onChange={(e) =>
-                        updateTopicWeight(topic.name, Number(e.target.value))
-                      }
-                      aria-label={`${topic.name} weight percentage`}
-                      className={`studio-slider w-full ${isLocked ? "opacity-45 cursor-not-allowed" : ""}`}
-                    />
-                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={sliderPct}
+                    onPointerDown={() => setIsDraggingSlider(true)}
+                    onPointerUp={() => setIsDraggingSlider(false)}
+                    onPointerCancel={() => setIsDraggingSlider(false)}
+                    onBlur={() => setIsDraggingSlider(false)}
+                    onChange={(e) => updateTopicWeight(topic.name, Number(e.target.value))}
+                    aria-label={`${topic.name} weight`}
+                    className="studio-slider w-full"
+                  />
                 )}
 
-                {/* Expandable Topic Focus & Search Keywords Drawer */}
+                {/* Pure indented Focus & Keywords — zero border boxes or stripes */}
                 {isExpanded && (
-                  <div className="mt-4 space-y-4 border-t border-[#E5E5E5] pt-4 dark:border-[#262626]">
-                    {/* Editorial Focus Points */}
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#737373] dark:text-[#A3A3A3]">
-                        Editorial Focus Angles
-                      </p>
-                      <div className="mt-2 space-y-1.5">
+                  <div className="animate-step-forward space-y-5 pl-4 pt-2">
+                    <div className="space-y-2.5">
+                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+                        Focus angles
+                      </span>
+                      <ul className="space-y-2 text-xs leading-relaxed text-[#404040] dark:text-[#CCCCCC]">
                         {topic.focus.map((bullet, bIdx) => (
-                          <div
-                            key={`${topic.name}-focus-${bIdx}`}
-                            className="flex items-start justify-between gap-2 rounded-lg border border-[#E5E5E5] bg-white px-3 py-2 text-xs text-[#262626] dark:border-[#262626] dark:bg-[#0E0E0E] dark:text-[#E5E5E5]"
+                          <li
+                            key={`${topic.name}-f-${bIdx}`}
+                            className="flex items-start justify-between gap-3"
                           >
                             <span>{bullet}</span>
                             {topic.focus.length > 1 && (
                               <button
                                 type="button"
                                 onClick={() => removeFocusBullet(topic.name, bIdx)}
-                                className="shrink-0 text-[#737373] hover:text-[#111111] dark:hover:text-white"
-                                aria-label="Remove focus point"
+                                aria-label="Remove angle"
+                                className="shrink-0 text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white"
                               >
                                 <X className="h-3.5 w-3.5" />
                               </button>
                             )}
-                          </div>
+                          </li>
                         ))}
-                      </div>
-                      <div className="mt-2 flex gap-2">
+                      </ul>
+                      <div className="flex gap-2">
                         <input
                           type="text"
                           value={newFocusDraft[topic.name] || ""}
@@ -503,49 +425,45 @@ export function TopicWeightsPanel({
                               addFocusBullet(topic.name);
                             }
                           }}
-                          placeholder={`Add a focus angle for ${topic.name} (e.g. M&A, earnings, policy)...`}
-                          className="h-9 flex-1 rounded-lg border border-[#D4D4D4] bg-white px-3 text-xs text-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:outline-none dark:border-[#333333] dark:bg-[#0A0A0A] dark:text-[#FAFAFA]"
+                          placeholder="Add focus angle..."
+                          className={inputClass}
                         />
                         <button
                           type="button"
                           onClick={() => addFocusBullet(topic.name)}
-                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#111111] px-3 text-xs font-medium text-[#111111] hover:bg-[#111111] hover:text-white dark:border-white dark:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
+                          className={iconBtnClass}
+                          aria-label="Add focus angle"
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Add</span>
+                          <Plus className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
 
-                    {/* Priority Search Keywords */}
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#737373] dark:text-[#A3A3A3]">
-                        Priority Keywords &amp; Entities
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {(topic.search_terms || []).map((term) => (
-                          <span
-                            key={term}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#D4D4D4] bg-white px-2.5 py-1 text-xs font-medium text-[#111111] dark:border-[#383838] dark:bg-[#0E0E0E] dark:text-[#FAFAFA]"
-                          >
-                            <span>{term}</span>
-                            <button
-                              type="button"
-                              onClick={() => removeSearchTerm(topic.name, term)}
-                              aria-label={`Remove keyword ${term}`}
-                              className="text-[#737373] hover:text-[#111111] dark:hover:text-white"
+                    <div className="space-y-2.5">
+                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+                        Priority keywords
+                      </span>
+                      {(topic.search_terms || []).length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(topic.search_terms || []).map((term) => (
+                            <span
+                              key={term}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3 py-1 text-xs text-[#404040] dark:bg-[#171717] dark:text-[#CCCCCC]"
                             >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </span>
-                        ))}
-                        {(topic.search_terms || []).length === 0 && (
-                          <span className="text-xs text-[#737373] dark:text-[#A3A3A3]">
-                            No custom keywords yet—add companies, tickers, or sub-themes to boost matching stories.
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-2 flex gap-2">
+                              <span>{term}</span>
+                              <button
+                                type="button"
+                                onClick={() => removeSearchTerm(topic.name, term)}
+                                aria-label={`Remove ${term}`}
+                                className="opacity-60 hover:opacity-100"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex gap-2">
                         <input
                           type="text"
                           value={newTermDraft[topic.name] || ""}
@@ -561,16 +479,16 @@ export function TopicWeightsPanel({
                               addSearchTerm(topic.name);
                             }
                           }}
-                          placeholder="e.g. Nvidia, Permian, GLP-1, Fed..."
-                          className="h-9 flex-1 rounded-lg border border-[#D4D4D4] bg-white px-3 text-xs text-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:outline-none dark:border-[#333333] dark:bg-[#0A0A0A] dark:text-[#FAFAFA]"
+                          placeholder="Add company, ticker, or keyword..."
+                          className={inputClass}
                         />
                         <button
                           type="button"
                           onClick={() => addSearchTerm(topic.name)}
-                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E5E5E5] bg-white px-3 text-xs font-medium text-[#111111] hover:border-[#111111] dark:border-[#2E2E2E] dark:bg-[#0E0E0E] dark:text-[#FAFAFA]"
+                          className={iconBtnClass}
+                          aria-label="Add keyword"
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Keyword</span>
+                          <Plus className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
@@ -582,203 +500,95 @@ export function TopicWeightsPanel({
         </div>
       </section>
 
-      {/* Section 2: Add or Remove Catalog Beats */}
-      <section className="rounded-2xl border border-[#E5E5E5] bg-white p-6 dark:border-[#262626] dark:bg-[#0E0E0E]">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] dark:text-[#A3A3A3]">
-          Editorial Catalog
-        </p>
-        <h3 className="mt-0.5 font-serif text-xl font-bold text-[#111111] dark:text-[#FAFAFA]">
-          Add or Remove Topic Beats
-        </h3>
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {TOPIC_CATALOG.map((cat) => {
-            const active = activeTopicNames.has(cat.name.toLowerCase());
+      {/* 3. Custom Beat */}
+      <section className="space-y-3.5">
+        <div className="flex items-center justify-between">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+            Custom beat
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowCustomDesk((v) => !v)}
+            className="text-xs text-[#737373] transition-colors hover:text-[#111111] dark:text-[#8E8E8E] dark:hover:text-white"
+          >
+            {showCustomDesk ? "Hide" : "Add custom topic →"}
+          </button>
+        </div>
+        {showCustomDesk && (
+          <div className="animate-step-forward pt-1">
+            <CustomTopicDesk
+              profile={profile}
+              onUpdateProfile={(next) => onChangeProfile(normalizeProfile(next))}
+            />
+          </div>
+        )}
+      </section>
+
+      {/* 4. Region */}
+      <section className="space-y-3.5">
+        <span className="block font-mono text-[11px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+          Region
+        </span>
+        <div className="flex flex-wrap gap-2">
+          {GEO_PRESETS.map((g) => {
+            const active = Math.abs(profile.geography.us - g.us) < 0.03;
             return (
               <button
-                key={cat.name}
+                key={g.label}
                 type="button"
-                onClick={() => toggleCatalogTopic(cat.name)}
-                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-all active:scale-[0.98] ${
-                  active
-                    ? "border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#0A0A0A]"
-                    : "border-[#E5E5E5] bg-white text-[#111111] hover:border-[#A3A3A3] dark:border-[#262626] dark:bg-[#111111] dark:text-[#FAFAFA] dark:hover:border-[#525252]"
-                }`}
+                onClick={() => setUsShare(g.us)}
+                className={chipClass(active)}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">{cat.name}</span>
-                  {active ? (
-                    <Check className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <Plus className="h-4 w-4 shrink-0 opacity-50" />
-                  )}
-                </div>
-                <p
-                  className={`mt-1 line-clamp-2 text-[11px] leading-snug ${
-                    active
-                      ? "text-white/75 dark:text-[#0A0A0A]/75"
-                      : "text-[#737373] dark:text-[#A3A3A3]"
-                  }`}
-                >
-                  {cat.tagline}
-                </p>
+                {g.label}
               </button>
             );
           })}
         </div>
-
-        {/* Custom Beat Creator */}
-        <div className="mt-6 border-t border-[#EFEFEF] pt-5 dark:border-[#222222]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h4 className="text-sm font-semibold text-[#111111] dark:text-[#FAFAFA]">
-                Add a Custom Niche Beat
-              </h4>
-              <p className="text-xs text-[#737373] dark:text-[#A3A3A3]">
-                Track any specialized market, region, or industry alongside standard beats.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAiDesk((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E5E5] px-3 py-1 text-xs font-medium text-[#404040] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#262626] dark:text-[#D4D4D4]"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{showAiDesk ? "Hide AI Desk" : "Use AI Topic Desk"}</span>
-            </button>
-          </div>
-
-          <form onSubmit={addCustomTopic} className="mt-3 grid gap-2.5 sm:grid-cols-12">
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Beat name (e.g. Maritime Shipping)"
-              className="h-10 rounded-lg border border-[#D4D4D4] bg-neutral-100/75 px-3 text-sm text-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] sm:col-span-5"
-            />
-            <input
-              type="text"
-              value={customTerms}
-              onChange={(e) => setCustomTerms(e.target.value)}
-              placeholder="Keywords, comma-separated (optional)"
-              className="h-10 rounded-lg border border-[#D4D4D4] bg-neutral-100/75 px-3 text-sm text-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] sm:col-span-5"
-            />
-            <button
-              type="submit"
-              disabled={!customName.trim()}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#111111] bg-[#111111] px-4 text-xs font-semibold text-white transition-all hover:opacity-90 disabled:opacity-35 dark:border-white dark:bg-white dark:text-[#0A0A0A] sm:col-span-2"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Beat</span>
-            </button>
-          </form>
-
-          {showAiDesk && (
-            <div className="mt-4 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4 dark:border-[#262626] dark:bg-[#141414]">
-              <CustomTopicDesk
-                profile={profile}
-                onUpdateProfile={(next) => onChangeProfile(normalizeProfile(next))}
-              />
-            </div>
-          )}
-        </div>
       </section>
 
-      {/* Section 3: Geography Balance & Noise Filter */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-[#E5E5E5] bg-white p-6 dark:border-[#262626] dark:bg-[#0E0E0E]">
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] dark:text-[#A3A3A3]">
-            <Globe className="h-3.5 w-3.5" />
-            <span>Regional Balance</span>
-          </div>
-          <h3 className="mt-0.5 font-serif text-xl font-bold text-[#111111] dark:text-[#FAFAFA]">
-            Domestic vs. Global Coverage
-          </h3>
-
-          <div className="mt-4 flex items-center justify-between text-xs font-semibold tabular-nums">
-            <span>{Math.round(profile.geography.us * 100)}% Domestic (US)</span>
-            <span>{Math.round(profile.geography.global * 100)}% Global</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={Math.round(profile.geography.us * 100)}
-            onChange={(e) => setUsShare(Number(e.target.value) / 100)}
-            aria-label="Domestic US percentage"
-            className="studio-slider mt-3 w-full"
-          />
-
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {GEO_PRESETS.map((p) => {
-              const active = Math.abs(profile.geography.us - p.us) < 0.03;
-              return (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => setUsShare(p.us)}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? "border-[#111111] bg-[#111111] text-white dark:border-white dark:bg-white dark:text-[#0A0A0A]"
-                      : "border-[#E5E5E5] text-[#525252] hover:border-[#A3A3A3] dark:border-[#262626] dark:text-[#A3A3A3]"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-[#E5E5E5] bg-white p-6 dark:border-[#262626] dark:bg-[#0E0E0E]">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] dark:text-[#A3A3A3]">
-            Editorial Guardrails
-          </p>
-          <h3 className="mt-0.5 font-serif text-xl font-bold text-[#111111] dark:text-[#FAFAFA]">
-            Mute &amp; Ignore Filters
-          </h3>
-          <p className="mt-1 text-xs text-[#737373] dark:text-[#A3A3A3]">
-            Topics or story styles automatically suppressed from your email and discovery feed.
-          </p>
-
-          <div className="mt-3 flex flex-wrap gap-1.5">
+      {/* 5. Muted / Ignored */}
+      <section className="space-y-3.5">
+        <span className="block font-mono text-[11px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+          Muted topics
+        </span>
+        {profile.ignore.length > 0 && (
+          <div className="flex flex-wrap gap-2">
             {profile.ignore.map((rule) => (
               <span
                 key={rule}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-1 text-xs text-[#404040] dark:border-[#262626] dark:bg-[#141414] dark:text-[#D4D4D4]"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F4] px-3 py-1 text-xs text-[#525252] dark:bg-[#171717] dark:text-[#A3A3A3]"
               >
                 <span>{rule}</span>
                 <button
                   type="button"
                   onClick={() => removeIgnoreRule(rule)}
-                  aria-label={`Remove ignore rule ${rule}`}
-                  className="text-[#737373] hover:text-[#111111] dark:hover:text-white"
+                  aria-label={`Remove ${rule}`}
+                  className="opacity-60 hover:opacity-100"
                 >
                   <X className="h-3 w-3" />
                 </button>
               </span>
             ))}
           </div>
-
-          <form onSubmit={addIgnoreRule} className="mt-3 flex gap-2">
-            <input
-              type="text"
-              value={ignoreInput}
-              onChange={(e) => setIgnoreInput(e.target.value)}
-              placeholder="Add phrase to filter out (e.g. meme coins)..."
-              className="h-9 flex-1 rounded-lg border border-[#D4D4D4] bg-neutral-100/75 px-3 text-xs text-[#111111] placeholder:text-[#737373] focus:border-[#111111] focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA]"
-            />
-            <button
-              type="submit"
-              disabled={!ignoreInput.trim()}
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E5E5E5] px-3 text-xs font-medium text-[#111111] hover:border-[#111111] disabled:opacity-35 dark:border-[#2E2E2E] dark:text-[#FAFAFA]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Mute</span>
-            </button>
-          </form>
-        </section>
-      </div>
+        )}
+        <form onSubmit={addIgnoreRule} className="flex gap-2">
+          <input
+            type="text"
+            value={ignoreInput}
+            onChange={(e) => setIgnoreInput(e.target.value)}
+            placeholder="Mute a topic or phrase..."
+            className={inputClass}
+          />
+          <button
+            type="submit"
+            disabled={!ignoreInput.trim()}
+            aria-label="Add muted topic"
+            className={iconBtnClass}
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </form>
+      </section>
     </div>
   );
 }

@@ -3,16 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowLeft,
-  Check,
-  Loader2,
-  Newspaper,
-  Save,
-  Settings2,
-  SlidersHorizontal,
-  Sparkles,
-} from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { createDefaultProfile, normalizeProfile } from "@/lib/catalog";
 import type {
   DigestRunRecord,
@@ -54,13 +45,11 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Live stories & email preview state
   const [storyFeed, setStoryFeed] = useState<StoryFeedResponse | null>(null);
   const [loadingStories, setLoadingStories] = useState(false);
   const [emailHtml, setEmailHtml] = useState("");
   const [loadingEmail, setLoadingEmail] = useState(false);
 
-  // Interactive personalization signals
   const [boostedTopics, setBoostedTopics] = useState<string[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [savedStories, setSavedStories] = useState<StoryItem[]>([]);
@@ -69,10 +58,9 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setNotice(null), 5000);
+    noticeTimerRef.current = setTimeout(() => setNotice(null), 4500);
   }, []);
 
-  // Load saved bookmarks from localStorage
   useEffect(() => {
     try {
       const raw = localStorage.getItem(SAVED_STORIES_KEY);
@@ -85,7 +73,6 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     }
   }, []);
 
-  // Initial hydration: either from subscriber token API or localStorage / onboarding draft
   const loadSubscriberByToken = useCallback(async (token: string) => {
     setInitialLoading(true);
     setLoadError(null);
@@ -115,7 +102,6 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
       return;
     }
 
-    // Local / standalone dashboard hydration
     try {
       const onboardingRaw = sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
       const dashboardRaw = localStorage.getItem(DASHBOARD_PROFILE_KEY);
@@ -133,23 +119,21 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     setHydrated(true);
   }, [manageToken, loadSubscriberByToken]);
 
-  // Persist local profile edits so refreshing or switching to "/" preserves changes
   useEffect(() => {
     if (!hydrated || manageToken) return;
-    try {
-      localStorage.setItem(DASHBOARD_PROFILE_KEY, JSON.stringify(profile));
-      const existingOnboarding = sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
-      const parsed = existingOnboarding ? JSON.parse(existingOnboarding) : {};
-      sessionStorage.setItem(
-        ONBOARDING_DRAFT_KEY,
-        JSON.stringify({ ...parsed, profile })
-      );
-    } catch {
-      // ignore
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(DASHBOARD_PROFILE_KEY, JSON.stringify(profile));
+        const existingOnboarding = sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
+        const parsed = existingOnboarding ? JSON.parse(existingOnboarding) : {};
+        sessionStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify({ ...parsed, profile }));
+      } catch {
+        // ignore
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [profile, hydrated, manageToken]);
 
-  // Fetch personalized live stories + email HTML whenever profile or feedback signals change (debounced)
   const fetchStoriesAndEmail = useCallback(
     async (
       targetProfile: NewsletterProfile,
@@ -189,12 +173,14 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
           }
         }
       } catch {
-        // Fallback to standard preview if story feed fails
         try {
           const previewRes = await fetch("/api/preview", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ profile: targetProfile, manageUrl: manageUrl || undefined }),
+            body: JSON.stringify({
+              profile: targetProfile,
+              manageUrl: manageUrl || undefined,
+            }),
           });
           const previewData = await previewRes.json();
           if (previewRes.ok && previewData.html) setEmailHtml(previewData.html);
@@ -209,7 +195,6 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     [boostedTopics, dismissedIds, manageUrl]
   );
 
-  // Build a stable signature for profile fields that affect stories/rendering
   const profileSignature = useMemo(
     () =>
       JSON.stringify({
@@ -251,23 +236,20 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     [savedStories]
   );
 
-  const handleToggleBookmark = useCallback(
-    (story: StoryItem) => {
-      setSavedStories((prev) => {
-        const exists = prev.some((s) => s.id === story.id);
-        const next = exists
-          ? prev.filter((s) => s.id !== story.id)
-          : [story, ...prev].slice(0, 50);
-        try {
-          localStorage.setItem(SAVED_STORIES_KEY, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
-    },
-    []
-  );
+  const handleToggleBookmark = useCallback((story: StoryItem) => {
+    setSavedStories((prev) => {
+      const exists = prev.some((s) => s.id === story.id);
+      const next = exists
+        ? prev.filter((s) => s.id !== story.id)
+        : [story, ...prev].slice(0, 50);
+      try {
+        localStorage.setItem(SAVED_STORIES_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const handleBoostTopic = useCallback(
     (topicName: string) => {
@@ -277,7 +259,6 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
           : [...prev, topicName]
       );
 
-      // Also nudge topic weight up +5% if it's one of the user's weighted topics
       setProfile((prev) => {
         const existing = prev.topics.find(
           (t) => t.name.toLowerCase() === topicName.toLowerCase()
@@ -300,7 +281,7 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
       });
 
       if (subscriber) setHasUnsavedServerChanges(true);
-      showNotice(`Boosted ${topicName} — weights & recommendations updated.`);
+      showNotice(`Boosted ${topicName}`);
     },
     [subscriber, showNotice]
   );
@@ -316,7 +297,7 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
             }
           : prev
       );
-      showNotice("Story hidden. We'll prioritize other angles in your feed.");
+      showNotice("Hidden from your feed");
     },
     [showNotice]
   );
@@ -332,15 +313,15 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
           body: JSON.stringify({ profile_json: normalizeProfile(profile) }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to save preferences");
+        if (!res.ok) throw new Error(data.error || "Failed to save");
         setSubscriber(data.subscriber);
         setProfile(normalizeProfile(data.subscriber.profile_json));
         setHasUnsavedServerChanges(false);
-        showNotice("Preferences saved! Your next scheduled edition will use these weights.");
+        showNotice("Saved to your newsletter profile");
       } else {
         if (!profile.user.email || !profile.user.email.includes("@")) {
           setActiveTab("delivery");
-          showNotice("Add your delivery email in Format & Delivery to save & sync your newsletter.");
+          showNotice("Add your email in Settings to save and sync");
           return;
         }
         const res = await fetch("/api/subscribers", {
@@ -349,14 +330,14 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
           body: JSON.stringify({ profile: normalizeProfile(profile), sendWelcome: false }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to save subscription");
+        if (!res.ok) throw new Error(data.error || "Failed to save");
         setSubscriber(data.subscriber);
         setManageUrl(data.manageUrl || null);
         setHasUnsavedServerChanges(false);
-        showNotice("Saved! Your personal dashboard link is ready.");
+        showNotice("Saved — your dashboard link is ready in Settings");
       }
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : "Could not save preferences.");
+      showNotice(err instanceof Error ? err.message : "Could not save");
     } finally {
       setBusyAction(null);
     }
@@ -369,11 +350,11 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
         const res = await fetch(`/api/subscribers?email=${encodeURIComponent(email)}`);
         const data = await res.json();
         if (!res.ok || !data.manageToken) {
-          throw new Error(data.error || "No saved subscription found for that email.");
+          throw new Error(data.error || "No saved subscription found for that email");
         }
         router.push(`/manage/${encodeURIComponent(data.manageToken)}`);
       } catch (err) {
-        showNotice(err instanceof Error ? err.message : "Email lookup failed.");
+        showNotice(err instanceof Error ? err.message : "Lookup failed");
       } finally {
         setBusyAction(null);
       }
@@ -395,9 +376,9 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Status update failed");
         setSubscriber(data.subscriber);
-        showNotice(`Delivery status updated to ${status}.`);
+        showNotice(`Subscription ${status}`);
       } catch (err) {
-        showNotice(err instanceof Error ? err.message : "Status update failed.");
+        showNotice(err instanceof Error ? err.message : "Update failed");
       } finally {
         setBusyAction(null);
       }
@@ -410,7 +391,6 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     if (!activeToken) return;
     setBusyAction("sample");
     try {
-      // Save latest unsaved profile tweaks first so the sample email matches what's on screen
       if (hasUnsavedServerChanges) {
         await fetch(`/api/subscribers/${encodeURIComponent(activeToken)}`, {
           method: "PATCH",
@@ -428,18 +408,17 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send sample");
       if (data.emailResult?.status === "sent") {
-        showNotice(`Sample edition sent to ${subscriber?.email || profile.user.email}!`);
+        showNotice(`Sample sent to ${subscriber?.email || profile.user.email}`);
       } else {
-        showNotice(data.emailResult?.message || "Sample edition recorded in history.");
+        showNotice(data.emailResult?.message || "Sample recorded");
       }
-      // Refresh runs list
       const subRes = await fetch(`/api/subscribers/${encodeURIComponent(activeToken)}`);
       if (subRes.ok) {
         const subData = await subRes.json();
         setRuns(subData.runs || []);
       }
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : "Send failed.");
+      showNotice(err instanceof Error ? err.message : "Send failed");
     } finally {
       setBusyAction(null);
     }
@@ -456,7 +435,10 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
       const res = await fetch("/api/github/download-zip", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile: normalizeProfile(profile), repoName: slug || "my-daily-briefing" }),
+        body: JSON.stringify({
+          profile: normalizeProfile(profile),
+          repoName: slug || "my-daily-briefing",
+        }),
       });
       if (!res.ok) throw new Error("Failed to build ZIP");
       const blob = await res.blob();
@@ -468,9 +450,9 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showNotice("Downloaded standalone newsletter repository ZIP.");
+      showNotice("Downloaded repository ZIP");
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : "ZIP export failed.");
+      showNotice(err instanceof Error ? err.message : "ZIP export failed");
     } finally {
       setBusyAction(null);
     }
@@ -480,7 +462,7 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     return (
       <div className="flex min-h-screen items-center justify-center gap-2 bg-white text-sm text-[#737373] dark:bg-[#0A0A0A] dark:text-[#A3A3A3]">
         <Loader2 className="h-4 w-4 animate-spin" />
-        <span>Loading your newsletter dashboard...</span>
+        <span>Loading dashboard...</span>
       </div>
     );
   }
@@ -495,133 +477,44 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
         <div className="mt-6 flex gap-3">
           <Link
             href="/dashboard"
-            className="rounded-full border border-[#111111] bg-[#111111] px-5 py-2.5 text-xs font-semibold text-white dark:border-white dark:bg-white dark:text-[#0A0A0A]"
+            className="rounded-full border border-[#111111] px-5 py-2 text-xs font-medium text-[#111111] transition-colors hover:bg-[#111111] hover:text-white dark:border-white dark:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
           >
             Open Dashboard
           </Link>
           <Link
             href="/"
-            className="rounded-full border border-[#E5E5E5] px-5 py-2.5 text-xs font-semibold text-[#111111] dark:border-[#262626] dark:text-[#FAFAFA]"
+            className="rounded-full px-4 py-2 text-xs font-medium text-[#737373] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
           >
-            Build New Briefing
+            Builder
           </Link>
         </div>
       </div>
     );
   }
 
-  const tabs: { id: DashboardTab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    {
-      id: "edition",
-      label: "Today's Edition",
-      icon: <Newspaper className="h-3.5 w-3.5" />,
-    },
-    {
-      id: "more",
-      label: "More Stories",
-      icon: <Sparkles className="h-3.5 w-3.5" />,
-      badge: storyFeed?.moreStories.length,
-    },
-    {
-      id: "topics",
-      label: "Topics & Weights",
-      icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
-      badge: profile.topics.length,
-    },
-    {
-      id: "delivery",
-      label: "Format & Delivery",
-      icon: <Settings2 className="h-3.5 w-3.5" />,
-    },
+  const tabs: { id: DashboardTab; label: string; count?: number }[] = [
+    { id: "edition", label: "Edition" },
+    { id: "more", label: "More stories", count: storyFeed?.moreStories.length },
+    { id: "topics", label: "Topics" },
+    { id: "delivery", label: "Settings" },
   ];
+
+  const isNarrowTab = activeTab === "topics" || activeTab === "delivery";
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-white text-[#111111] transition-colors dark:bg-[#0A0A0A] dark:text-[#FAFAFA]">
-      {/* Sticky Minimalist Header */}
-      <header className="sticky top-0 z-30 border-b border-[#EFEFEF] bg-white/90 backdrop-blur-md dark:border-[#1E1E1E] dark:bg-[#0A0A0A]/90">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E5E5] text-[#525252] transition-colors hover:border-[#111111] hover:text-[#111111] dark:border-[#262626] dark:text-[#A3A3A3] dark:hover:border-white dark:hover:text-white"
-              title="Back to Briefing Studio"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </Link>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate font-serif text-base font-bold tracking-tight text-[#111111] dark:text-[#FAFAFA]">
-                  {profile.newsletter_title || "Daily Briefing"}
-                </h1>
-                {subscriber && (
-                  <span
-                    className={`hidden rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase sm:inline-block ${
-                      subscriber.status === "active"
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : subscriber.status === "paused"
-                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                        : "bg-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"
-                    }`}
-                  >
-                    {subscriber.status}
-                  </span>
-                )}
-              </div>
-              <p className="hidden truncate text-[11px] text-[#737373] dark:text-[#A3A3A3] sm:block">
-                Newsletter Dashboard · {profile.topics.length} beats ·{" "}
-                {Math.round(profile.geography.us * 100)}% US /{" "}
-                {Math.round(profile.geography.global * 100)}% Global
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {subscriber ? (
-              <button
-                type="button"
-                onClick={handleSaveToCloud}
-                disabled={busyAction === "save" || !hasUnsavedServerChanges}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all ${
-                  hasUnsavedServerChanges
-                    ? "border border-[#111111] bg-[#111111] text-white hover:opacity-90 dark:border-white dark:bg-white dark:text-[#0A0A0A]"
-                    : "border border-[#E5E5E5] text-[#737373] dark:border-[#262626] dark:text-[#737373]"
-                }`}
-              >
-                {busyAction === "save" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : hasUnsavedServerChanges ? (
-                  <Save className="h-3.5 w-3.5" />
-                ) : (
-                  <Check className="h-3.5 w-3.5" />
-                )}
-                <span>{hasUnsavedServerChanges ? "Save Changes" : "Saved"}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSaveToCloud}
-                disabled={busyAction === "save"}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#111111] bg-[#111111] px-3.5 text-xs font-medium text-white transition-all hover:opacity-90 dark:border-white dark:bg-white dark:text-[#0A0A0A]"
-              >
-                {busyAction === "save" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden sm:inline">Save Profile</span>
-                <span className="sm:hidden">Save</span>
-              </button>
-            )}
-            <ThemeToggle />
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <nav
-            aria-label="Dashboard sections"
-            className="flex flex-wrap gap-1.5 pb-2.5 pt-1"
+      {/* Zero-noise Top Header matching Briefing Studio */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md dark:bg-[#0A0A0A]/90">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-5">
+          <Link
+            href="/"
+            className="text-sm font-semibold tracking-tight text-[#111111] transition-opacity hover:opacity-70 dark:text-[#FAFAFA]"
           >
+            Briefing Studio
+          </Link>
+
+          {/* Quiet Desktop Nav */}
+          <nav aria-label="Dashboard sections" className="hidden items-center gap-6 sm:flex">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -629,112 +522,174 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
+                  className={`relative py-1 text-xs transition-colors ${
                     active
-                      ? "bg-[#111111] text-white dark:bg-white dark:text-[#0A0A0A]"
-                      : "text-[#525252] hover:bg-[#F5F5F5] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:bg-[#1A1A1A] dark:hover:text-white"
+                      ? "font-semibold text-[#111111] dark:text-[#FAFAFA]"
+                      : "font-medium text-[#737373] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
                   }`}
                 >
-                  {tab.icon}
                   <span>{tab.label}</span>
-                  {typeof tab.badge === "number" && tab.badge > 0 && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
-                        active
-                          ? "bg-white/20 text-white dark:bg-[#0A0A0A]/15 dark:text-[#0A0A0A]"
-                          : "bg-[#EFEFEF] text-[#525252] dark:bg-[#222222] dark:text-[#A3A3A3]"
-                      }`}
-                    >
-                      {tab.badge}
+                  {typeof tab.count === "number" && tab.count > 0 && (
+                    <span className="ml-1.5 font-mono text-[11px] font-normal text-[#A3A3A3] tabular-nums dark:text-[#737373]">
+                      {tab.count}
                     </span>
+                  )}
+                  {active && (
+                    <span className="absolute inset-x-0 -bottom-1 h-[1.5px] rounded-full bg-[#111111] dark:bg-white" />
                   )}
                 </button>
               );
             })}
           </nav>
+
+          {/* Quiet Right Controls */}
+          <div className="flex items-center gap-1.5">
+            {subscriber ? (
+              <button
+                type="button"
+                onClick={handleSaveToCloud}
+                disabled={busyAction === "save" || !hasUnsavedServerChanges}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all ${
+                  hasUnsavedServerChanges
+                    ? "bg-[#111111] text-white hover:opacity-85 dark:bg-white dark:text-[#0A0A0A]"
+                    : "text-[#A3A3A3] dark:text-[#737373]"
+                }`}
+              >
+                {busyAction === "save" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : !hasUnsavedServerChanges ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : null}
+                <span>{hasUnsavedServerChanges ? "Save" : "Saved"}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSaveToCloud}
+                disabled={busyAction === "save"}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#737373] transition-colors hover:text-[#111111] dark:text-[#8E8E8E] dark:hover:text-white"
+              >
+                {busyAction === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Save</span>
+              </button>
+            )}
+            <ThemeToggle />
+          </div>
         </div>
+
+        {/* Clean Mobile Nav Row */}
+        <nav
+          aria-label="Mobile dashboard sections"
+          className="mx-auto flex max-w-4xl items-center gap-5 border-b border-[#F2F2F2] px-5 pb-2.5 pt-0.5 dark:border-[#1A1A1A] sm:hidden"
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative py-1 text-xs transition-colors ${
+                  active
+                    ? "font-semibold text-[#111111] dark:text-[#FAFAFA]"
+                    : "font-medium text-[#737373] dark:text-[#A3A3A3]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === "number" && tab.count > 0 && (
+                  <span className="ml-1 font-mono text-[10px] font-normal text-[#A3A3A3] tabular-nums">
+                    {tab.count}
+                  </span>
+                )}
+                {active && (
+                  <span className="absolute inset-x-0 -bottom-1 h-[1.5px] rounded-full bg-[#111111] dark:bg-white" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      {/* Main Open Focus Canvas */}
+      <main
+        className={`mx-auto w-full flex-1 px-5 py-8 sm:py-12 ${
+          isNarrowTab ? "max-w-xl" : "max-w-2xl"
+        }`}
+      >
         {notice && (
-          <div className="animate-step-forward mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#111111] bg-[#FAFAFA] px-4 py-3 text-xs font-medium text-[#111111] dark:border-white/40 dark:bg-[#141414] dark:text-[#FAFAFA]">
+          <div className="animate-step-forward mb-6 flex items-center justify-between gap-3 border-b border-[#EFEFEF] pb-3 text-xs text-[#525252] dark:border-[#222222] dark:text-[#A3A3A3]">
             <span>{notice}</span>
             <button
               type="button"
               onClick={() => setNotice(null)}
-              className="text-[#737373] hover:text-[#111111] dark:hover:text-white"
+              className="text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {activeTab === "edition" && (
-          <EditionReader
-            profile={profile}
-            editionStories={storyFeed?.editionStories || []}
-            miscStories={storyFeed?.miscStories || []}
-            moreStories={storyFeed?.moreStories || []}
-            emailHtml={emailHtml}
-            loadingStories={loadingStories}
-            loadingEmail={loadingEmail}
-            liveSourceCount={storyFeed?.liveSourceCount || 0}
-            feedMode={storyFeed?.mode || "curated"}
-            runs={runs}
-            bookmarkedIds={bookmarkedIds}
-            onToggleBookmark={handleToggleBookmark}
-            onBoostTopic={handleBoostTopic}
-            onRefreshStories={() => fetchStoriesAndEmail(profile, { refresh: true })}
-            onOpenMoreStories={() => setActiveTab("more")}
-            onOpenTopics={() => setActiveTab("topics")}
-            onSendSample={subscriber ? handleSendSample : undefined}
-            sendingSample={busyAction === "sample"}
-            hasSubscriberToken={Boolean(subscriber)}
-          />
-        )}
+        <div key={activeTab} className="animate-step-forward">
+          {activeTab === "edition" && (
+            <EditionReader
+              profile={profile}
+              editionStories={storyFeed?.editionStories || []}
+              miscStories={storyFeed?.miscStories || []}
+              moreStories={storyFeed?.moreStories || []}
+              emailHtml={emailHtml}
+              loadingStories={loadingStories}
+              loadingEmail={loadingEmail}
+              runs={runs}
+              bookmarkedIds={bookmarkedIds}
+              onToggleBookmark={handleToggleBookmark}
+              onBoostTopic={handleBoostTopic}
+              onRefreshStories={() => fetchStoriesAndEmail(profile, { refresh: true })}
+              onOpenMoreStories={() => setActiveTab("more")}
+              onOpenTopics={() => setActiveTab("topics")}
+              onSendSample={subscriber ? handleSendSample : undefined}
+              sendingSample={busyAction === "sample"}
+              hasSubscriberToken={Boolean(subscriber)}
+            />
+          )}
 
-        {activeTab === "more" && (
-          <MoreStoriesFeed
-            profile={profile}
-            stories={storyFeed?.moreStories || []}
-            savedStories={savedStories}
-            loading={loadingStories}
-            liveSourceCount={storyFeed?.liveSourceCount || 0}
-            feedMode={storyFeed?.mode || "curated"}
-            aiCurated={storyFeed?.aiCurated}
-            filteredOutCount={storyFeed?.filteredOutCount}
-            boostedTopics={boostedTopics}
-            bookmarkedIds={bookmarkedIds}
-            onToggleBookmark={handleToggleBookmark}
-            onBoostTopic={handleBoostTopic}
-            onDismissStory={handleDismissStory}
-            onRefresh={() => fetchStoriesAndEmail(profile, { refresh: true })}
-            onOpenTopics={() => setActiveTab("topics")}
-          />
-        )}
+          {activeTab === "more" && (
+            <MoreStoriesFeed
+              profile={profile}
+              stories={storyFeed?.moreStories || []}
+              savedStories={savedStories}
+              loading={loadingStories}
+              boostedTopics={boostedTopics}
+              bookmarkedIds={bookmarkedIds}
+              onToggleBookmark={handleToggleBookmark}
+              onBoostTopic={handleBoostTopic}
+              onDismissStory={handleDismissStory}
+              onRefresh={() => fetchStoriesAndEmail(profile, { refresh: true })}
+              onOpenTopics={() => setActiveTab("topics")}
+            />
+          )}
 
-        {activeTab === "topics" && (
-          <TopicWeightsPanel
-            profile={profile}
-            onChangeProfile={handleProfileChange}
-          />
-        )}
+          {activeTab === "topics" && (
+            <TopicWeightsPanel
+              profile={profile}
+              onChangeProfile={handleProfileChange}
+            />
+          )}
 
-        {activeTab === "delivery" && (
-          <FormatDeliveryPanel
-            profile={profile}
-            subscriber={subscriber}
-            manageUrl={manageUrl}
-            busyAction={busyAction}
-            onChangeProfile={handleProfileChange}
-            onSaveToCloud={handleSaveToCloud}
-            onLookupEmail={handleLookupEmail}
-            onUpdateStatus={subscriber ? handleUpdateStatus : undefined}
-            onSendSample={subscriber ? handleSendSample : undefined}
-            onDownloadZip={handleDownloadZip}
-          />
-        )}
+          {activeTab === "delivery" && (
+            <FormatDeliveryPanel
+              profile={profile}
+              subscriber={subscriber}
+              manageUrl={manageUrl}
+              busyAction={busyAction}
+              onChangeProfile={handleProfileChange}
+              onSaveToCloud={handleSaveToCloud}
+              onLookupEmail={handleLookupEmail}
+              onUpdateStatus={subscriber ? handleUpdateStatus : undefined}
+              onSendSample={subscriber ? handleSendSample : undefined}
+              onDownloadZip={handleDownloadZip}
+            />
+          )}
+        </div>
       </main>
 
       <SiteFooter />
