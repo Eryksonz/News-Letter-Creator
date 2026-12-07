@@ -8,6 +8,7 @@ allow_lite_fallback=True is explicitly requested).
 Never prints or logs API keys.
 """
 
+import json
 import os
 import random
 import re
@@ -16,6 +17,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Type, TypeVar
 
+import requests
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors as genai_errors
@@ -29,7 +31,7 @@ load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 DEFAULT_PROVIDER = "gemini"
 DEFAULT_SCORING_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_DIGEST_MODEL = "gemini-4-hydrogen"
+DEFAULT_DIGEST_MODEL = "gemini-3.5-flash-lite"
 
 # Ordered by capability among active, non-deprecated non-lite Gemini models (verified Nov 2026).
 FALLBACK_CHAIN = [
@@ -43,7 +45,13 @@ FALLBACK_CHAIN = [
 LITE_FALLBACK_CHAIN = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemini-flash-lite-latest",
+    "gemma-4-26b-a4b-it",
+    "gemma-4-31b-it",
+]
+
+GROQ_FALLBACK_MODELS = [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
 ]
 
 EXCLUDED_MODEL_SUBSTRINGS = (
@@ -354,6 +362,69 @@ class LLMClient:
             kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level)
         return types.GenerateContentConfig(**kwargs)
 
+    def _extract_json_block(self, raw_text: str) -> str:
+        text = raw_text.strip()
+        if text.startswith("```"):
+            m = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
+            if m:
+                text = m.group(1).strip()
+        # If model emitted reasoning before the JSON object, slice outermost { ... }
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            return text[start : end + 1]
+        return text
+
+    def _complete_json_via_groq(
+        self,
+        prompt: str,
+        schema: Type[T],
+        system_instruction: str | None = None,
+        temperature: float = 0.1,
+    ) -> tuple[T, str] | None:
+        groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
+        if not groq_key:
+            return None
+        schema_json = json.dumps(schema.model_json_schema())
+        sys_msg = (
+            (system_instruction or "")
+            + "\n\nCRITICAL: Return ONLY a valid JSON object strictly matching this JSON Schema (no markdown fences, no commentary):\n"
+            + schema_json
+        ).strip()
+        for g_model in GROQ_FALLBACK_MODELS:
+            try:
+                resp = requests.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {groq_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": g_model,
+                        "temperature": temperature,
+                        "response_format": {"type": "json_object"},
+                        "messages": [
+                            {"role": "system", "content": sys_msg},
+                            {"role": "user", "content": prompt},
+                        ],
+                    },
+                    timeout=90,
+                )
+                if resp.status_code != 200:
+                    print(f"[GROQ FALLBACK] '{g_model}' returned HTTP {resp.status_code}: {resp.text[:160]}")
+                    continue
+                data = resp.json()
+                raw = (data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
+                if not raw:
+                    continue
+                parsed = schema.model_validate_json(self._extract_json_block(raw))
+                self.model_call_counts[f"groq:{g_model}"] += 1
+                print(f"[GROQ FALLBACK] Succeeded with groq:{g_model}")
+                return parsed, f"groq:{g_model}"
+            except Exception as err:
+                print(f"[GROQ FALLBACK] '{g_model}' failed: {str(err)[:160]}")
+        return None
+
     def complete_json(
         self,
         prompt: str,
@@ -367,6 +438,34 @@ class LLMClient:
         model_id = model or get_scoring_model()
 
         def _invoke(mid: str):
+            is_gemma = mid.lower().startswith("gemma")
+            if is_gemma:
+                # Gemma models do not support response_schema / thinking_config reliably;
+                # inline the JSON schema directly into the prompt and parse JSON output.
+                schema_hint = json.dumps(schema.model_json_schema())
+                full_prompt = (
+                    (f"{system_instruction}\n\n" if system_instruction else "")
+                    + f"{prompt}\n\n"
+                    + "CRITICAL: Output ONLY a valid JSON object matching this exact JSON Schema (no markdown, no explanation):\n"
+                    + schema_hint
+                )
+                cfg = self._build_config(
+                    temperature=temperature,
+                    system_instruction=None,
+                    response_mime_type=None,
+                    response_schema=None,
+                    thinking_level=None,
+                )
+                resp = self._client.models.generate_content(
+                    model=mid,
+                    contents=full_prompt,
+                    config=cfg,
+                )
+                raw_text = (resp.text or "").strip()
+                if not raw_text:
+                    raise RuntimeError(f"Empty response from model '{mid}'")
+                return schema.model_validate_json(self._extract_json_block(raw_text))
+
             cfg = self._build_config(
                 temperature=temperature,
                 system_instruction=system_instruction,
@@ -402,9 +501,20 @@ class LLMClient:
             raw_text = (resp.text or "").strip()
             if not raw_text:
                 raise RuntimeError(f"Empty response from model '{mid}'")
-            return schema.model_validate_json(raw_text)
+            return schema.model_validate_json(self._extract_json_block(raw_text))
 
-        return self._call_with_retry(_invoke, model_id)
+        try:
+            return self._call_with_retry(_invoke, model_id)
+        except Exception as primary_err:
+            groq_res = self._complete_json_via_groq(
+                prompt,
+                schema,
+                system_instruction=system_instruction,
+                temperature=temperature,
+            )
+            if groq_res is not None:
+                return groq_res
+            raise primary_err
 
     def complete_text(
         self,

@@ -63,6 +63,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           BREVO_NEWS_FROM: ${{ vars.BREVO_NEWS_FROM }}
           BREVO_NEWS_REPLY_TO: ${{ vars.BREVO_NEWS_REPLY_TO }}
@@ -75,7 +76,7 @@ jobs:
           NEWS_DIGEST_CONTACT: ${{ secrets.NEWS_DIGEST_CONTACT }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
           SCORING_MODEL: ${{ vars.SCORING_MODEL || 'gemini-3.5-flash-lite' }}
-          DIGEST_MODEL: ${{ vars.DIGEST_MODEL || 'gemini-4-hydrogen' }}
+          DIGEST_MODEL: ${{ vars.DIGEST_MODEL || 'gemini-3.5-flash-lite' }}
         run: |
           ARGS="--from-db"
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.due_only }}" = "true" ]; then

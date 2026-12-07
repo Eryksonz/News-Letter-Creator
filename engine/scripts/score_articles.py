@@ -705,9 +705,59 @@ def score_shared_pool(
         if b_idx > 0 and pace_seconds > 0:
             time.sleep(pace_seconds)
         batch = items[b_idx * batch_size : (b_idx + 1) * batch_size]
-        batch_mapped, last_model = _score_batch(client, batch, req_scoring, sys_prompt)
-        scored_map.update(batch_mapped)
-        print(f"  [SHARED] Batch {b_idx + 1}/{num_batches} ({last_model}): {len(batch_mapped)}/{len(batch)} scored")
+        try:
+            batch_mapped, last_model = _score_batch(client, batch, req_scoring, sys_prompt)
+            scored_map.update(batch_mapped)
+            print(f"  [SHARED] Batch {b_idx + 1}/{num_batches} ({last_model}): {len(batch_mapped)}/{len(batch)} scored")
+        except Exception as err:
+            print(f"  [SHARED FALLBACK] LLM scoring unavailable on batch {b_idx + 1}/{num_batches} ({str(err)[:120]}); using deterministic zero-LLM scorer.")
+            cat_to_topic = {
+                "markets": "Markets", "macro": "Markets", "regulatory": "Markets", "global": "Markets",
+                "energy": "Energy", "power_utilities": "Energy", "energy_deals": "Energy",
+                "ai_tech": "Tech/AI", "ai_infra": "Tech/AI", "ai_deals": "Tech/AI",
+                "healthcare": "Healthcare", "defense": "Defense", "consumer": "Consumer",
+                "fintech": "Financial Services/Fintech", "real_estate": "Real Estate",
+                "industrials": "Industrials", "geopolitics": "Geopolitics",
+                "crypto": "Crypto", "climate": "Climate/Renewables",
+            }
+            valid_topic_names = [t["name"] for t in union_topics]
+            slop_re = re.compile(
+                r"\b(moneyist|weekend reads|mad money|cramer|promo code|coupon|buying guide|best credit card|horoscope|wordle|crossword|podcast:)\b",
+                re.IGNORECASE,
+            )
+            signal_re = re.compile(
+                r"(\$\d|\d+%|fed|federal reserve|ecb|cpi|inflation|tariff|sanction|merger|acquisition|earnings|ipo|fda|pentagon|opec|semiconductor|oil|lng)",
+                re.IGNORECASE,
+            )
+            global_re = re.compile(
+                r"\b(europe|eu|ecb|china|beijing|japan|boj|uk|britain|london|opec|middle east|ukraine|russia|global|india|germany|france)\b",
+                re.IGNORECASE,
+            )
+            for i, raw in enumerate(batch, 1):
+                title = (raw.get("title") or "").strip()
+                snippet = (raw.get("snippet") or "").strip()
+                text = f"{title} {snippet}"
+                if len(title) < 20 or slop_re.search(text):
+                    continue
+                cat = (raw.get("category") or "").strip().lower()
+                mapped_topic = cat_to_topic.get(cat, valid_topic_names[0] if valid_topic_names else "Markets")
+                if mapped_topic.lower() not in {v.lower() for v in valid_topic_names}:
+                    mapped_topic = valid_topic_names[0] if valid_topic_names else "Markets"
+                tier = int(raw.get("tier") or 2)
+                base_score = 7 if tier == 1 else 6
+                if signal_re.search(text):
+                    base_score = min(9, base_score + 1)
+                region = "global" if global_re.search(text) else "us"
+                scored_map[raw["id"]] = ScoredItem(
+                    idx=i,
+                    topic=mapped_topic,
+                    region=region,
+                    score=base_score,
+                    ticker=None,
+                    preferred_sector=False,
+                    misc_category=None,
+                    reason="Deterministic fallback scoring (LLM busy).",
+                )
 
     main_topics_map = {t["name"].lower(): t["name"] for t in union_topics}
     shared_records: list[dict] = []
