@@ -35,11 +35,25 @@ const READ_PRESETS = [
 ];
 
 const DELIVERY_TIMES = [
-  { value: "06:30", label: "6:30 AM ET" },
-  { value: "07:30", label: "7:30 AM ET" },
-  { value: "08:30", label: "8:30 AM ET" },
-  { value: "09:30", label: "9:30 AM ET" },
-  { value: "10:30", label: "10:30 AM ET" },
+  { value: "06:30", label: "6:30 AM" },
+  { value: "07:30", label: "7:30 AM" },
+  { value: "08:00", label: "8:00 AM" },
+  { value: "08:30", label: "8:30 AM" },
+  { value: "09:30", label: "9:30 AM" },
+  { value: "10:30", label: "10:30 AM" },
+];
+
+const COMMON_TIMEZONES = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Phoenix",
+  "Europe/London",
+  "Europe/Paris",
+  "Asia/Tokyo",
+  "Asia/Singapore",
+  "Australia/Sydney",
 ];
 
 const QUICK_TEAMS = [
@@ -246,17 +260,23 @@ export function FormatDeliveryPanel({
 
           <select
             value={
-              DELIVERY_TIMES.some((t) => t.value === profile.delivery.time_et)
-                ? profile.delivery.time_et
-                : "10:30"
+              DELIVERY_TIMES.some(
+                (t) => t.value === (profile.delivery.time_local || profile.delivery.time_et)
+              )
+                ? profile.delivery.time_local || profile.delivery.time_et
+                : "08:00"
             }
             onChange={(e) =>
               onChangeProfile({
                 ...profile,
-                delivery: { ...profile.delivery, time_et: e.target.value },
+                delivery: {
+                  ...profile.delivery,
+                  time_et: e.target.value,
+                  time_local: e.target.value,
+                },
               })
             }
-            aria-label="Delivery time"
+            aria-label="Local delivery time"
             className="h-9 rounded-full border-0 bg-[#F4F4F4] px-3.5 text-sm font-medium text-[#111111] focus:outline-none dark:bg-[#171717] dark:text-[#FAFAFA]"
           >
             {DELIVERY_TIMES.map((t) => (
@@ -266,6 +286,30 @@ export function FormatDeliveryPanel({
                 className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
               >
                 {t.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={profile.user.timezone || "America/New_York"}
+            onChange={(e) =>
+              onChangeProfile({
+                ...profile,
+                user: { ...profile.user, timezone: e.target.value },
+              })
+            }
+            aria-label="Timezone"
+            className="h-9 max-w-[200px] rounded-full border-0 bg-[#F4F4F4] px-3.5 text-sm font-medium text-[#111111] focus:outline-none dark:bg-[#171717] dark:text-[#FAFAFA]"
+          >
+            {Array.from(
+              new Set([profile.user.timezone || "America/New_York", ...COMMON_TIMEZONES])
+            ).map((tz) => (
+              <option
+                key={tz}
+                value={tz}
+                className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+              >
+                {tz.replace("_", " ")}
               </option>
             ))}
           </select>
@@ -566,28 +610,17 @@ export function FormatDeliveryPanel({
             )}
           </div>
         ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (lookupInput.trim()) onLookupEmail(lookupInput.trim());
-            }}
-            className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center"
-          >
-            <input
-              type="email"
-              value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
-              placeholder="Load existing subscription by email..."
-              className="h-10 flex-1 rounded-full border-0 bg-[#F4F4F4] px-4 text-sm text-[#111111] placeholder:text-[#8A8A8A] focus:bg-[#EDEDED] focus:outline-none dark:bg-[#171717] dark:text-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:bg-[#1F1F1F]"
-            />
+          <div className="pt-2 text-xs text-[#737373] dark:text-[#8E8E8E]">
+            Already subscribed?{" "}
             <button
-              type="submit"
-              disabled={!lookupInput.trim() || busyAction !== null}
-              className="inline-flex h-10 items-center justify-center rounded-full bg-[#F4F4F4] px-5 text-xs font-medium text-[#404040] transition-colors hover:bg-[#E5E5E5] hover:text-[#111111] disabled:opacity-35 dark:bg-[#171717] dark:text-[#CCCCCC] dark:hover:bg-[#242424] dark:hover:text-white"
+              type="button"
+              onClick={() => onLookupEmail(lookupInput || profile.user.email || "")}
+              className="font-medium text-[#111111] underline underline-offset-2 hover:opacity-75 dark:text-[#FAFAFA]"
             >
-              Load
-            </button>
-          </form>
+              Sign in with a 6-digit email code or magic link
+            </button>{" "}
+            to load and sync your briefing across devices.
+          </div>
         )}
       </section>
     </div>

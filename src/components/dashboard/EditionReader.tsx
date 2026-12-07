@@ -14,6 +14,7 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import { MARKET_ASSETS } from "@/lib/catalog";
+import { applyPreviewTheme, useSiteTheme } from "@/lib/emailPreviewTheme";
 import type { DigestRunRecord, NewsletterProfile, StoryItem } from "@/lib/types";
 
 interface EditionReaderProps {
@@ -70,6 +71,7 @@ export function EditionReader({
   const [emailViewport, setEmailViewport] = useState<"desktop" | "mobile">("desktop");
   const [selectedRunId, setSelectedRunId] = useState<string>("live");
   const [copiedHtml, setCopiedHtml] = useState(false);
+  const siteTheme = useSiteTheme();
 
   const selectedRun = useMemo(
     () => (selectedRunId === "live" ? null : runs.find((r) => r.id === selectedRunId) || null),
@@ -77,6 +79,10 @@ export function EditionReader({
   );
 
   const activeEmailHtml = selectedRun?.html_content || emailHtml;
+  const themedEmailHtml = useMemo(
+    () => applyPreviewTheme(activeEmailHtml, siteTheme),
+    [activeEmailHtml, siteTheme]
+  );
   const secSet = new Set(profile.format.sections);
 
   const selectedAssets = useMemo(
@@ -481,7 +487,7 @@ export function EditionReader({
             ) : (
               <iframe
                 title="Newsletter Email Format"
-                srcDoc={activeEmailHtml}
+                srcDoc={themedEmailHtml}
                 className={`h-[800px] border-0 bg-transparent transition-all duration-200 ${
                   emailViewport === "mobile" ? "w-full sm:w-[390px]" : "w-full"
                 }`}

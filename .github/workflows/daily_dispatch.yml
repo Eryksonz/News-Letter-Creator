@@ -1,24 +1,31 @@
 name: Multi-User Daily Newsletter Dispatch
 
 on:
-  # Runs weekdays at 14:30 UTC (9:30 AM EST / 10:30 AM EDT).
-  # Can also be triggered on-demand by Vercel Cron (/api/cron/daily-digest) or manually.
+  # Primary trigger: instant `workflow_dispatch` called by Cloudflare Workers Cron (every 15m)
+  # via `/api/cron/daily-digest` ONLY when >= 1 subscriber is due in their local timezone.
+  # Optional fallback schedule: runs every 30m during common morning hours if you don't deploy
+  # the Cloudflare Worker (zero LLM calls / fast exit when nobody is due).
   schedule:
-    - cron: "30 14 * * 1-5"
+    - cron: "17,47 * * * *"
   workflow_dispatch:
     inputs:
+      due_only:
+        description: "Only run for verified subscribers whose local delivery time has arrived"
+        required: false
+        type: boolean
+        default: true
       user_id:
         description: "Optional single subscriber UUID to run"
         required: false
         type: string
         default: ""
       dry_run:
-        description: "Generate preview HTML without sending email via Resend"
+        description: "Generate preview HTML without sending email via Brevo"
         required: false
         type: boolean
         default: false
       force:
-        description: "Bypass US market-holiday / weekend guard"
+        description: "Bypass local delivery window & weekday guards"
         required: false
         type: boolean
         default: false
@@ -34,7 +41,7 @@ jobs:
   dispatch_digests:
     name: Build & Send Personalized Newsletters
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -52,19 +59,28 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r engine/config/python-deps.txt
 
-      - name: Run multi-user newsletter pipeline
+      - name: Run cost-controlled multi-user newsletter pipeline
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_FROM: ${{ vars.RESEND_FROM }}
-          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_NEWS_FROM: ${{ vars.BREVO_NEWS_FROM }}
+          BREVO_NEWS_REPLY_TO: ${{ vars.BREVO_NEWS_REPLY_TO }}
+          BREVO_DAILY_CAP: ${{ vars.BREVO_DAILY_CAP || '295' }}
+          BREVO_AUTH_RESERVE: ${{ vars.BREVO_AUTH_RESERVE || '40' }}
+          UNSUBSCRIBE_SECRET: ${{ secrets.UNSUBSCRIBE_SECRET }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          NEXT_APP_URL: ${{ vars.NEXT_APP_URL || vars.NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || vars.NEXT_APP_URL }}
           NEWS_DIGEST_CONTACT: ${{ secrets.NEWS_DIGEST_CONTACT }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
           SCORING_MODEL: ${{ vars.SCORING_MODEL || 'gemini-4-hydrogen' }}
           DIGEST_MODEL: ${{ vars.DIGEST_MODEL || 'gemini-4-hydrogen' }}
         run: |
-          ARGS="--from-db --schedule-mode trading_day_only"
+          ARGS="--from-db"
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.due_only }}" = "true" ]; then
+            ARGS="$ARGS --due-only"
+          fi
           if [ -n "${{ inputs.user_id }}" ]; then
             ARGS="$ARGS --user-id ${{ inputs.user_id }}"
           fi

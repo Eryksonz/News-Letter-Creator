@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from db_store import load_subscribers_from_db
+from db_store import compute_preference_hash_from_profile, load_subscribers_from_db
 
 ENGINE_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PROFILE_PATH = ENGINE_ROOT / "config" / "profile.json"
@@ -95,6 +95,21 @@ class UserProfile:
     @property
     def delivery_time_et(self) -> str:
         return str(self.delivery.get("time_et") or "10:30")
+
+    @property
+    def delivery_time_local(self) -> str:
+        raw = str(self.delivery.get("time_local") or self.delivery.get("time_et") or "08:00").strip()
+        if ":" in raw:
+            hh, mm = raw.split(":", 1)
+            return f"{int(hh):02d}:{int(mm):02d}"
+        return "08:00"
+
+    @property
+    def preference_hash(self) -> str:
+        existing = str(self.raw.get("_preference_hash") or "").strip()
+        if existing:
+            return existing
+        return compute_preference_hash_from_profile(self.raw)
 
     @property
     def weekdays_only(self) -> bool:
@@ -252,12 +267,22 @@ def load_users(
                 pjson = json.loads(pjson)
             if not isinstance(pjson, dict):
                 continue
-            # Ensure email/name from row are authoritative
+            # Ensure email/name/timezone/delivery from DB row are authoritative
             pjson = dict(pjson)
             u_block = dict(pjson.get("user") or {})
             u_block["email"] = row.get("email") or u_block.get("email")
             u_block["name"] = row.get("name") or u_block.get("name") or "Reader"
+            if row.get("timezone"):
+                u_block["timezone"] = row["timezone"]
             pjson["user"] = u_block
+            d_block = dict(pjson.get("delivery") or {})
+            if row.get("delivery_time_local"):
+                d_block["time_local"] = row["delivery_time_local"]
+            if row.get("weekdays_only") is not None:
+                d_block["weekdays_only"] = bool(row["weekdays_only"])
+            pjson["delivery"] = d_block
+            if row.get("preference_hash"):
+                pjson["_preference_hash"] = row["preference_hash"]
             out.append(
                 profile_from_dict(
                     pjson,

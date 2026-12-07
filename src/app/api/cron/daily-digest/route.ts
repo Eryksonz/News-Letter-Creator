@@ -1,25 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listActiveSubscribersCount } from "@/lib/db";
+import { getDailyEmailQuotaStatus, listDueSubscribers } from "@/lib/db";
 
 function isAuthorized(req: NextRequest): boolean {
   const secret = (process.env.CRON_SECRET || "").trim();
-  if (!secret) return true; // allow local dev testing when CRON_SECRET is unset
+  if (!secret) return process.env.NODE_ENV !== "production";
   const auth = req.headers.get("authorization") || "";
   return auth === `Bearer ${secret}`;
 }
 
+/**
+ * Frequent timezone-aware cron endpoint (`GET` / `POST /api/cron/daily-digest`).
+ * Called every 15 minutes by Cloudflare Workers Cron (free), cron-job.org, or Vercel Cron.
+ *
+ * 1. Finds verified, active, non-suppressed subscribers whose local delivery time
+ *    has arrived in their own IANA timezone and who haven't been sent today's edition.
+ * 2. Checks the Brevo daily send counter (protecting the auth login email reserve).
+ * 3. Only dispatches GitHub Actions `workflow_dispatch` when >= 1 subscriber is due,
+ *    consuming 0 runner minutes and 0 LLM calls on empty ticks.
+ */
 export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    const activeCount = await listActiveSubscribersCount();
-    if (activeCount === 0) {
+    const quota = await getDailyEmailQuotaStatus();
+    if (quota.remainingForNewsletters <= 0) {
       return NextResponse.json({
         ok: true,
-        status: "skipped",
-        reason: "No active subscribers in database.",
+        status: "deferred_cap",
+        reason: `Daily newsletter budget exhausted (${quota.newsletterSent} newsletters, ${quota.authSent} auth emails sent; ${quota.authReserve} reserved for logins).`,
+        quota,
+      });
+    }
+
+    const due = await listDueSubscribers(new Date());
+    if (due.length === 0) {
+      return NextResponse.json({
+        ok: true,
+        status: "idle",
+        dueSubscribers: 0,
+        quota: {
+          remainingForNewsletters: quota.remainingForNewsletters,
+          totalSent: quota.totalSent,
+          dailyCap: quota.dailyCap,
+        },
       });
     }
 
@@ -31,8 +56,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         status: "ready_for_engine",
-        activeSubscribers: activeCount,
-        note: "Set GITHUB_TOKEN and GITHUB_REPO in Vercel env vars to auto-dispatch .github/workflows/daily_dispatch.yml from Vercel Cron, or rely directly on the GitHub Actions schedule.",
+        dueSubscribers: due.length,
+        retryOnlyCount: due.filter((d) => d.hasStoredRetryHtml).length,
+        quota,
+        note: "Set GITHUB_TOKEN and GITHUB_REPO to auto-dispatch .github/workflows/daily_dispatch.yml, or run `python engine/scripts/run_digest.py --from-db --due-only` directly.",
       });
     }
 
@@ -46,8 +73,9 @@ export async function GET(req: NextRequest) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          ref: "main",
+          ref: process.env.GITHUB_DEFAULT_BRANCH || "main",
           inputs: {
+            due_only: "true",
             force: "false",
             dry_run: "false",
           },
@@ -66,8 +94,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       status: "dispatched",
-      activeSubscribers: activeCount,
+      dueSubscribers: due.length,
+      retryOnlyCount: due.filter((d) => d.hasStoredRetryHtml).length,
       workflow: wfFile,
+      quota: {
+        remainingForNewsletters: quota.remainingForNewsletters,
+        totalSent: quota.totalSent,
+        dailyCap: quota.dailyCap,
+      },
     });
   } catch (err) {
     return NextResponse.json(

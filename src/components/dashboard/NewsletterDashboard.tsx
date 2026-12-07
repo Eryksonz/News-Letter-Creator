@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, LogOut } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
 import { createDefaultProfile, normalizeProfile } from "@/lib/catalog";
 import type {
   DigestRunRecord,
@@ -34,10 +35,11 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>("edition");
 
   const [profile, setProfile] = useState<NewsletterProfile>(() => createDefaultProfile());
+  const [authUser, setAuthUser] = useState<{ id: string; email: string; name: string } | null>(null);
   const [subscriber, setSubscriber] = useState<SubscriberRecord | null>(null);
   const [runs, setRuns] = useState<DigestRunRecord[]>([]);
   const [manageUrl, setManageUrl] = useState<string | null>(null);
-  const [initialLoading, setInitialLoading] = useState(Boolean(manageToken));
+  const [initialLoading, setInitialLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
@@ -102,21 +104,56 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
       return;
     }
 
-    try {
-      const onboardingRaw = sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
-      const dashboardRaw = localStorage.getItem(DASHBOARD_PROFILE_KEY);
-      if (dashboardRaw) {
-        setProfile(normalizeProfile(JSON.parse(dashboardRaw)));
-      } else if (onboardingRaw) {
-        const parsed = JSON.parse(onboardingRaw) as { profile?: NewsletterProfile };
-        if (parsed.profile) {
-          setProfile(normalizeProfile(parsed.profile));
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/me");
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled && data.authenticated && data.user) {
+            setAuthUser(data.user);
+            if (data.subscriber) {
+              const sub = data.subscriber as SubscriberRecord;
+              setSubscriber(sub);
+              setProfile(normalizeProfile(sub.profile_json));
+              setRuns((data.runs as DigestRunRecord[]) || []);
+              if (Array.isArray(data.savedStories)) {
+                setSavedStories(data.savedStories as StoryItem[]);
+              }
+              setHasUnsavedServerChanges(false);
+              setInitialLoading(false);
+              setHydrated(true);
+              return;
+            }
+          }
         }
+      } catch {
+        // Fallback to local draft for unsigned preview
       }
-    } catch {
-      // ignore
-    }
-    setHydrated(true);
+
+      if (!cancelled) {
+        try {
+          const onboardingRaw = sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
+          const dashboardRaw = localStorage.getItem(DASHBOARD_PROFILE_KEY);
+          if (dashboardRaw) {
+            setProfile(normalizeProfile(JSON.parse(dashboardRaw)));
+          } else if (onboardingRaw) {
+            const parsed = JSON.parse(onboardingRaw) as { profile?: NewsletterProfile };
+            if (parsed.profile) {
+              setProfile(normalizeProfile(parsed.profile));
+            }
+          }
+        } catch {
+          // ignore
+        }
+        setInitialLoading(false);
+        setHydrated(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [manageToken, loadSubscriberByToken]);
 
   useEffect(() => {
@@ -236,20 +273,30 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     [savedStories]
   );
 
-  const handleToggleBookmark = useCallback((story: StoryItem) => {
-    setSavedStories((prev) => {
-      const exists = prev.some((s) => s.id === story.id);
-      const next = exists
-        ? prev.filter((s) => s.id !== story.id)
-        : [story, ...prev].slice(0, 50);
-      try {
-        localStorage.setItem(SAVED_STORIES_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
+  const handleToggleBookmark = useCallback(
+    (story: StoryItem) => {
+      setSavedStories((prev) => {
+        const exists = prev.some((s) => s.id === story.id);
+        const next = exists
+          ? prev.filter((s) => s.id !== story.id)
+          : [story, ...prev].slice(0, 50);
+        try {
+          localStorage.setItem(SAVED_STORIES_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      if (authUser && subscriber) {
+        fetch("/api/me", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "toggle_bookmark", story }),
+        }).catch(() => {});
       }
-      return next;
-    });
-  }, []);
+    },
+    [authUser, subscriber]
+  );
 
   const handleBoostTopic = useCallback(
     (topicName: string) => {
@@ -305,6 +352,22 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
   const handleSaveToCloud = useCallback(async () => {
     setBusyAction("save");
     try {
+      // Prefer authenticated Better Auth session (`/api/me`)
+      if (authUser) {
+        const res = await fetch("/api/me", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile_json: normalizeProfile(profile) }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to save");
+        setSubscriber(data.subscriber);
+        setProfile(normalizeProfile(data.subscriber.profile_json));
+        setHasUnsavedServerChanges(false);
+        showNotice("Saved to your newsletter account");
+        return;
+      }
+
       const activeToken = subscriber?.manage_token || manageToken;
       if (activeToken) {
         const res = await fetch(`/api/subscribers/${encodeURIComponent(activeToken)}`, {
@@ -319,55 +382,49 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
         setHasUnsavedServerChanges(false);
         showNotice("Saved to your newsletter profile");
       } else {
-        if (!profile.user.email || !profile.user.email.includes("@")) {
-          setActiveTab("delivery");
-          showNotice("Add your email in Settings to save and sync");
-          return;
-        }
-        const res = await fetch("/api/subscribers", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profile: normalizeProfile(profile), sendWelcome: false }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to save");
-        setSubscriber(data.subscriber);
-        setManageUrl(data.manageUrl || null);
-        setHasUnsavedServerChanges(false);
-        showNotice("Saved — your dashboard link is ready in Settings");
+        router.push("/login");
       }
     } catch (err) {
       showNotice(err instanceof Error ? err.message : "Could not save");
     } finally {
       setBusyAction(null);
     }
-  }, [subscriber, manageToken, profile, showNotice]);
+  }, [authUser, subscriber, manageToken, profile, router, showNotice]);
 
   const handleLookupEmail = useCallback(
-    async (email: string) => {
-      setBusyAction("lookup");
-      try {
-        const res = await fetch(`/api/subscribers?email=${encodeURIComponent(email)}`);
-        const data = await res.json();
-        if (!res.ok || !data.manageToken) {
-          throw new Error(data.error || "No saved subscription found for that email");
-        }
-        router.push(`/manage/${encodeURIComponent(data.manageToken)}`);
-      } catch (err) {
-        showNotice(err instanceof Error ? err.message : "Lookup failed");
-      } finally {
-        setBusyAction(null);
-      }
+    async () => {
+      router.push("/login");
     },
-    [router, showNotice]
+    [router]
   );
+
+  const handleSignOut = useCallback(async () => {
+    await authClient.signOut();
+    setAuthUser(null);
+    setSubscriber(null);
+    setRuns([]);
+    router.push("/login");
+    router.refresh();
+  }, [router]);
 
   const handleUpdateStatus = useCallback(
     async (status: "active" | "paused" | "unsubscribed") => {
-      const activeToken = subscriber?.manage_token || manageToken;
-      if (!activeToken) return;
       setBusyAction(status);
       try {
+        if (authUser) {
+          const res = await fetch("/api/me", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Status update failed");
+          setSubscriber(data.subscriber);
+          showNotice(`Subscription ${status}`);
+          return;
+        }
+        const activeToken = subscriber?.manage_token || manageToken;
+        if (!activeToken) return;
         const res = await fetch(`/api/subscribers/${encodeURIComponent(activeToken)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -383,27 +440,25 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
         setBusyAction(null);
       }
     },
-    [subscriber, manageToken, showNotice]
+    [authUser, subscriber, manageToken, showNotice]
   );
 
   const handleSendSample = useCallback(async () => {
     const activeToken = subscriber?.manage_token || manageToken;
-    if (!activeToken) return;
+    if (!authUser && !activeToken) return;
     setBusyAction("sample");
     try {
       if (hasUnsavedServerChanges) {
-        await fetch(`/api/subscribers/${encodeURIComponent(activeToken)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profile_json: normalizeProfile(profile) }),
-        });
-        setHasUnsavedServerChanges(false);
+        await handleSaveToCloud();
       }
 
       const res = await fetch("/api/digest/send-sample", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: activeToken, liveEngine: false }),
+        body: JSON.stringify({
+          ...(activeToken ? { token: activeToken } : {}),
+          liveEngine: false,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send sample");
@@ -412,17 +467,25 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
       } else {
         showNotice(data.emailResult?.message || "Sample recorded");
       }
-      const subRes = await fetch(`/api/subscribers/${encodeURIComponent(activeToken)}`);
-      if (subRes.ok) {
-        const subData = await subRes.json();
-        setRuns(subData.runs || []);
+      if (authUser) {
+        const meRes = await fetch("/api/me");
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          setRuns(meData.runs || []);
+        }
+      } else if (activeToken) {
+        const subRes = await fetch(`/api/subscribers/${encodeURIComponent(activeToken)}`);
+        if (subRes.ok) {
+          const subData = await subRes.json();
+          setRuns(subData.runs || []);
+        }
       }
     } catch (err) {
       showNotice(err instanceof Error ? err.message : "Send failed");
     } finally {
       setBusyAction(null);
     }
-  }, [subscriber, manageToken, hasUnsavedServerChanges, profile, showNotice]);
+  }, [authUser, subscriber, manageToken, hasUnsavedServerChanges, handleSaveToCloud, profile, showNotice]);
 
   const handleDownloadZip = useCallback(async () => {
     setBusyAction("zip");
@@ -544,34 +607,44 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
 
           {/* Quiet Right Controls */}
           <div className="flex items-center gap-1.5">
-            {subscriber ? (
-              <button
-                type="button"
-                onClick={handleSaveToCloud}
-                disabled={busyAction === "save" || !hasUnsavedServerChanges}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all ${
-                  hasUnsavedServerChanges
-                    ? "bg-[#111111] text-white hover:opacity-85 dark:bg-white dark:text-[#0A0A0A]"
-                    : "text-[#A3A3A3] dark:text-[#737373]"
-                }`}
-              >
-                {busyAction === "save" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : !hasUnsavedServerChanges ? (
-                  <Check className="h-3.5 w-3.5" />
-                ) : null}
-                <span>{hasUnsavedServerChanges ? "Save" : "Saved"}</span>
-              </button>
+            {authUser || subscriber ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveToCloud}
+                  disabled={busyAction === "save" || (Boolean(subscriber) && !hasUnsavedServerChanges)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all ${
+                    hasUnsavedServerChanges || !subscriber
+                      ? "bg-[#111111] text-white hover:opacity-85 dark:bg-white dark:text-[#0A0A0A]"
+                      : "text-[#A3A3A3] dark:text-[#737373]"
+                  }`}
+                >
+                  {busyAction === "save" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : subscriber && !hasUnsavedServerChanges ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : null}
+                  <span>{hasUnsavedServerChanges || !subscriber ? "Save" : "Saved"}</span>
+                </button>
+                {authUser && (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    title={`Sign out (${authUser.email})`}
+                    className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-colors hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Sign out</span>
+                  </button>
+                )}
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={handleSaveToCloud}
-                disabled={busyAction === "save"}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#737373] transition-colors hover:text-[#111111] dark:text-[#8E8E8E] dark:hover:text-white"
+              <Link
+                href="/login"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#111111] px-3.5 text-xs font-medium text-white transition-opacity hover:opacity-85 dark:bg-white dark:text-[#0A0A0A]"
               >
-                {busyAction === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>Save</span>
-              </button>
+                <span>Sign in</span>
+              </Link>
             )}
             <ThemeToggle />
           </div>

@@ -235,7 +235,8 @@ export function createDefaultProfile(): NewsletterProfile {
     },
     misc_topics: [],
     delivery: {
-      time_et: "10:30",
+      time_et: "08:00",
+      time_local: "08:00",
       weekdays_only: true,
     },
   };

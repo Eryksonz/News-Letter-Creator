@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { applyPreviewTheme, useSiteTheme } from "@/lib/emailPreviewTheme";
 
 interface EmailPreviewModalProps {
   open: boolean;
@@ -19,6 +20,11 @@ export function EmailPreviewModal({
   onClose,
 }: EmailPreviewModalProps) {
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+  const siteTheme = useSiteTheme();
+  const themedHtml = useMemo(
+    () => applyPreviewTheme(html, siteTheme),
+    [html, siteTheme]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -97,8 +103,8 @@ export function EmailPreviewModal({
           ) : (
             <iframe
               title="Newsletter HTML preview"
-              srcDoc={html}
-              className={`h-full rounded-lg border border-[#E5E5E5] bg-white transition-all duration-200 dark:border-[#262626] ${
+              srcDoc={themedHtml}
+              className={`h-full rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] transition-all duration-200 dark:border-[#262626] dark:bg-[#0A0A0A] ${
                 viewport === "mobile" ? "w-full sm:w-[390px]" : "w-full max-w-[700px]"
               }`}
             />

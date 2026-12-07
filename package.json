@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@google/genai": "^1.30.0",
+    "better-auth": "^1.7.29",
     "jszip": "^3.10.2",
     "libsodium-wrappers": "^0.8.4",
     "lucide-react": "^0.469.0",

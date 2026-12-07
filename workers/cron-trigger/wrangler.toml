@@ -1,0 +1,9 @@
+name = "briefing-studio-cron-trigger"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+[triggers]
+# Fires every 15 minutes UTC (96/day out of 100,000/day free Cloudflare Worker invocations).
+# Your app checks each subscriber's own IANA timezone & local delivery_time_local,
+# so DST transitions and global timezones are handled automatically with zero provider scheduling.
+crons = ["*/15 * * * *"]

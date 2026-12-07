@@ -23,6 +23,7 @@ import type { NewsletterProfile, SectionKey } from "@/lib/types";
 import { CustomTopicDesk } from "./CustomTopicDesk";
 import { DeployRepoCard } from "./DeployRepoCard";
 import { EmailPreviewModal } from "./EmailPreviewModal";
+import { PasswordlessAuthCard } from "./PasswordlessAuthCard";
 import { SiteFooter } from "./SiteFooter";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -58,10 +59,25 @@ const QUICK_TEAMS = [
 ];
 
 const DELIVERY_TIMES = [
-  { value: "06:30", label: "6:30 AM ET" },
-  { value: "07:30", label: "7:30 AM ET" },
-  { value: "08:30", label: "8:30 AM ET" },
-  { value: "10:30", label: "10:30 AM ET" },
+  { value: "06:30", label: "6:30 AM" },
+  { value: "07:30", label: "7:30 AM" },
+  { value: "08:00", label: "8:00 AM" },
+  { value: "08:30", label: "8:30 AM" },
+  { value: "09:30", label: "9:30 AM" },
+  { value: "10:30", label: "10:30 AM" },
+];
+
+const COMMON_TIMEZONES = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Phoenix",
+  "Europe/London",
+  "Europe/Paris",
+  "Asia/Tokyo",
+  "Asia/Singapore",
+  "Australia/Sydney",
 ];
 
 const SEGMENT_SHADES = [
@@ -90,6 +106,7 @@ export function OnboardingWizard() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [showSelfHost, setShowSelfHost] = useState(Boolean(githubConnected || githubError));
 
   useEffect(() => {
     try {
@@ -114,6 +131,19 @@ export function OnboardingWizard() {
     if (githubConnected || githubError) {
       setStep(6);
       setMaxVisitedStep(6);
+      setShowSelfHost(true);
+    } else {
+      try {
+        const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (detectedTz) {
+          setProfile((prev) => ({
+            ...prev,
+            user: { ...prev.user, timezone: prev.user.timezone || detectedTz },
+          }));
+        }
+      } catch {
+        // ignore
+      }
     }
     setHydrated(true);
   }, [githubConnected, githubError]);
@@ -463,8 +493,14 @@ export function OnboardingWizard() {
             })}
           </nav>
 
-          {/* Ghost Controls: Dashboard + Preview + Theme Toggle */}
+          {/* Ghost Controls: Sign In + Dashboard + Preview + Theme Toggle */}
           <div className="flex items-center gap-1">
+            <Link
+              href="/login"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
+            >
+              <span>Sign in</span>
+            </Link>
             <Link
               href="/dashboard"
               onClick={() => {
@@ -913,17 +949,23 @@ export function OnboardingWizard() {
 
                   <select
                     value={
-                      DELIVERY_TIMES.some((t) => t.value === profile.delivery.time_et)
-                        ? profile.delivery.time_et
-                        : "10:30"
+                      DELIVERY_TIMES.some(
+                        (t) => t.value === (profile.delivery.time_local || profile.delivery.time_et)
+                      )
+                        ? profile.delivery.time_local || profile.delivery.time_et
+                        : "08:00"
                     }
                     onChange={(e) =>
                       setProfile((prev) => ({
                         ...prev,
-                        delivery: { ...prev.delivery, time_et: e.target.value },
+                        delivery: {
+                          ...prev.delivery,
+                          time_et: e.target.value,
+                          time_local: e.target.value,
+                        },
                       }))
                     }
-                    aria-label="Delivery time"
+                    aria-label="Local delivery time"
                     className="h-8 rounded-full border border-[#E5E5E5] bg-transparent px-3 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none dark:border-[#262626] dark:text-[#FAFAFA] dark:focus:border-white"
                   >
                     {DELIVERY_TIMES.map((t) => (
@@ -936,22 +978,73 @@ export function OnboardingWizard() {
                       </option>
                     ))}
                   </select>
+
+                  <select
+                    value={profile.user.timezone || "America/New_York"}
+                    onChange={(e) =>
+                      setProfile((prev) => ({
+                        ...prev,
+                        user: { ...prev.user, timezone: e.target.value },
+                      }))
+                    }
+                    aria-label="Timezone"
+                    className="h-8 max-w-[180px] rounded-full border border-[#E5E5E5] bg-transparent px-3 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none dark:border-[#262626] dark:text-[#FAFAFA] dark:focus:border-white"
+                  >
+                    {Array.from(
+                      new Set([
+                        profile.user.timezone || "America/New_York",
+                        ...COMMON_TIMEZONES,
+                      ])
+                    ).map((tz) => (
+                      <option
+                        key={tz}
+                        value={tz}
+                        className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+                      >
+                        {tz.replace("_", " ")}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              <DeployRepoCard
+              {/* Primary zero-external-login signup + double opt-in */}
+              <PasswordlessAuthCard
+                mode="subscribe"
                 profile={profile}
                 hideEmailField
-                onUpdateEmail={(email) =>
-                  setProfile((prev) => ({
-                    ...prev,
-                    user: { ...prev.user, email },
-                  }))
-                }
-                onOpenPreview={openPreview}
-                onBeforeOAuthRedirect={() => persistDraft(6)}
-                oauthError={githubError}
+                redirectTo="/dashboard"
               />
+
+              {/* Optional power-user self-host escape hatch */}
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSelfHost((v) => !v)}
+                  className="text-[11px] text-[#737373] underline underline-offset-2 transition-colors hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                >
+                  {showSelfHost
+                    ? "Hide self-hosted GitHub option"
+                    : "Prefer to self-host on your own GitHub repo?"}
+                </button>
+                {showSelfHost && (
+                  <div className="mt-4">
+                    <DeployRepoCard
+                      profile={profile}
+                      hideEmailField
+                      onUpdateEmail={(email) =>
+                        setProfile((prev) => ({
+                          ...prev,
+                          user: { ...prev.user, email },
+                        }))
+                      }
+                      onOpenPreview={openPreview}
+                      onBeforeOAuthRedirect={() => persistDraft(6)}
+                      oauthError={githubError}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

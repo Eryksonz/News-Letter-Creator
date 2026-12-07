@@ -59,6 +59,8 @@ BROWSER_UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 MAX_FULLTEXT_CHARS = 3500
+# In-process full-text scrape cache so multiple preference groups never re-fetch the same URL
+_FULLTEXT_CACHE: dict[str, tuple[str, str, str]] = {}
 
 
 # ---------------------------------------------------------------------------
@@ -173,8 +175,12 @@ def fetch_full_text_if_allowed(article: dict[str, Any]) -> tuple[str, str, str]:
     src = article.get("source") or {}
     if not url:
         return "", "no_url", url
+    if url in _FULLTEXT_CACHE:
+        return _FULLTEXT_CACHE[url]
     if _is_paywalled(url, src.get("feed", ""), src.get("publisher")):
-        return "", "skipped_paywalled", url
+        res = ("", "skipped_paywalled", url)
+        _FULLTEXT_CACHE[url] = res
+        return res
 
     resolved_url = url
     host = (urlparse(url).netloc or "").lower().removeprefix("www.")
@@ -184,26 +190,40 @@ def fetch_full_text_if_allowed(article: dict[str, Any]) -> tuple[str, str, str]:
             if dec.get("success") and dec.get("decoded_url"):
                 resolved_url = dec["decoded_url"]
             else:
-                return "", "gnews_decode_failed", url
+                res = ("", "gnews_decode_failed", url)
+                _FULLTEXT_CACHE[url] = res
+                return res
         except Exception as e:
-            return "", f"gnews_decode_{type(e).__name__}", url
+            res = ("", f"gnews_decode_{type(e).__name__}", url)
+            _FULLTEXT_CACHE[url] = res
+            return res
         if _is_paywalled(resolved_url, src.get("feed", ""), src.get("publisher")):
-            return "", "skipped_paywalled", resolved_url
+            res = ("", "skipped_paywalled", resolved_url)
+            _FULLTEXT_CACHE[url] = res
+            return res
 
     try:
         resp = requests.get(resolved_url, headers={"User-Agent": BROWSER_UA}, timeout=15)
         if resp.status_code != 200:
-            return "", f"http_{resp.status_code}", resolved_url
+            res = ("", f"http_{resp.status_code}", resolved_url)
+            _FULLTEXT_CACHE[url] = res
+            return res
         extracted = trafilatura.extract(resp.text, include_comments=False, include_tables=False)
         if extracted and extracted.strip():
-            return (
+            res = (
                 extracted.strip()[:MAX_FULLTEXT_CHARS],
                 f"fetched_{min(len(extracted.strip()), MAX_FULLTEXT_CHARS)}c",
                 resolved_url,
             )
-        return "", "empty_extract", resolved_url
+            _FULLTEXT_CACHE[url] = res
+            return res
+        res = ("", "empty_extract", resolved_url)
+        _FULLTEXT_CACHE[url] = res
+        return res
     except Exception as e:
-        return "", f"error_{type(e).__name__}", resolved_url
+        res = ("", f"error_{type(e).__name__}", resolved_url)
+        _FULLTEXT_CACHE[url] = res
+        return res
 
 
 def _fetch_verified_stock_quote(ticker: str | None) -> dict[str, Any] | None:
@@ -277,7 +297,7 @@ def _filter_recaps_for_user(user: UserProfile, all_recaps: dict[str, dict[str, A
 
 def _build_digest_system_prompt(user: UserProfile) -> str:
     topic_list = ", ".join(t["name"] for t in user.topics)
-    return f"""You are writing a personalized daily briefing ("{user.newsletter_title}") for {user.name}, focused on: {topic_list}.
+    return f"""You are writing a personalized daily briefing focused on: {topic_list}.
 Target length: substantive, high-signal {user.target_read_minutes}-minute read. Every sentence must earn its place.
 
 WRITING STYLE (FT news precision + Axios Pro Rata punchiness — NO AI SLOP):

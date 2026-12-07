@@ -76,17 +76,33 @@ export interface NewsletterProfile {
   misc_topics: MiscTopicPreference[];
   delivery: {
     time_et: string;
+    time_local?: string;
     weekdays_only: boolean;
   };
 }
 
+export type SubscriberStatus =
+  | "pending"
+  | "active"
+  | "paused"
+  | "unsubscribed"
+  | "suppressed";
+
 export interface SubscriberRecord {
   id: string;
+  auth_user_id?: string | null;
   email: string;
   name: string;
   newsletter_title: string;
   profile_json: NewsletterProfile;
-  status: "active" | "paused" | "unsubscribed";
+  preference_hash?: string;
+  timezone: string;
+  delivery_time_local: string;
+  weekdays_only: boolean;
+  status: SubscriberStatus;
+  double_opt_in_confirmed_at: string | null;
+  suppressed_at?: string | null;
+  suppressed_reason?: string | null;
   manage_token: string;
   created_at: string;
   updated_at: string;
@@ -95,14 +111,42 @@ export interface SubscriberRecord {
 export interface DigestRunRecord {
   id: string;
   subscriber_id: string;
+  edition_date?: string;
+  preference_hash?: string | null;
   status: string;
   subject: string;
   html_content: string | null;
   word_count: number;
   fact_check_passed: boolean;
+  provider_message_id?: string | null;
   resend_email_id: string | null;
   error_message: string | null;
   created_at: string;
+  updated_at?: string;
+}
+
+export type EmailType =
+  | "auth_otp"
+  | "auth_magic_link"
+  | "double_opt_in"
+  | "newsletter"
+  | "sample"
+  | "welcome";
+
+export interface EmailSendLogRecord {
+  id: string;
+  subscriber_id: string | null;
+  user_email: string;
+  email_type: EmailType;
+  edition_date: string | null;
+  idempotency_key: string;
+  status: "queued" | "sending" | "sent" | "failed" | "deferred_cap" | "suppressed";
+  provider: string;
+  provider_message_id: string | null;
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface ChatMessage {

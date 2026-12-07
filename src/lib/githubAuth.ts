@@ -19,7 +19,14 @@ export function getRequestOrigin(req: NextRequest): string {
     const proto = fwdProto || (isLocal ? "http" : "https");
     return `${proto}://${host}`;
   }
-  const configured = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+  const configured = (
+    process.env.NEXT_APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.BETTER_AUTH_URL ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
   if (configured) {
     return /^https?:\/\//i.test(configured) ? configured : `https://${configured}`;
   }

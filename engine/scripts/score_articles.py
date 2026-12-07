@@ -141,7 +141,7 @@ def _build_system_prompt(user: UserProfile, recent_history: list[dict] | None = 
         '"Economic_Event"', '"Stock_Mover"', '"Sports_Team_News"', '"Sports_Team_Sales"', '"Misc_Interest"', '"Ignore"'
     ])
 
-    return f"""You are scoring candidate news items for a personalized daily briefing for {user.name}.
+    return f"""You are scoring candidate news items for a personalized daily briefing.
 
 ALLOWED `topic` VALUES (use EXACT string):
 {allowed_list}
@@ -563,6 +563,150 @@ def score_for_user(
         f"{len(selection['sports_team_news'])} sports, {len(selection['misc_items'])} misc"
     )
     return {"scored": scored_records, "selection": selection}
+
+
+def score_shared_pool(
+    users: list[UserProfile],
+    items: list[dict],
+    *,
+    batch_size: int = 25,
+    pace_seconds: float = 4.5,
+    allow_lite_fallback: bool = True,
+) -> list[dict]:
+    """Cost-controlled Stage 3a: Score the unified news pool ONCE across all due subscribers.
+
+    Uses zero subscriber PII (no names/emails) and classifies every fetched article into
+    canonical topics, region, materiality score, ticker, and misc category in a single pass.
+    Per-user filtering (sent_history, ignore keywords, topic weights, US/global split,
+    max_stories, sports teams) then runs deterministically in Python with 0 extra LLM calls.
+    """
+    if not items:
+        return []
+
+    # Build deduplicated union of topics, misc topics, and sports teams across all due users
+    seen_topics: dict[str, dict] = {}
+    seen_misc: dict[str, dict] = {}
+    all_sports_teams: set[str] = set()
+    any_team_sales = False
+
+    for u in users:
+        for t in u.topics:
+            key = t["name"].strip().lower()
+            if key not in seen_topics:
+                seen_topics[key] = {"name": t["name"].strip(), "weight": 0.1, "focus": list(t.get("focus") or [])}
+        for m in u.misc_topics:
+            key = m["name"].strip().lower()
+            if key not in seen_misc:
+                seen_misc[key] = {"name": m["name"].strip(), "focus": list(m.get("focus") or [])}
+        for tm in u.sports_teams:
+            all_sports_teams.add(tm)
+        if u.include_team_sales:
+            any_team_sales = True
+
+    union_topics = list(seen_topics.values()) or [{"name": "Markets", "weight": 1.0, "focus": []}]
+    union_misc = list(seen_misc.values())
+
+    # Construct a PII-free synthetic union profile to reuse `_build_system_prompt`
+    from user_profile import profile_from_dict
+    union_profile = profile_from_dict(
+        {
+            "user": {"name": "Reader", "email": "shared@internal.local", "timezone": "America/New_York"},
+            "newsletter_title": "Shared Briefing Pool",
+            "topics": union_topics,
+            "misc_topics": union_misc,
+            "sports": {
+                "teams": sorted(all_sports_teams),
+                "include_team_sales": any_team_sales,
+                "include_game_recaps": bool(all_sports_teams),
+                "min_score": 8,
+            },
+        },
+        user_id="shared_pool",
+    )
+
+    req_scoring = get_scoring_model()
+    num_batches = math.ceil(len(items) / batch_size)
+    print(f"\n[SHARED SCORING] Scoring {len(items)} unified items ONCE across {num_batches} batch(es) for {len(users)} due subscriber(s)...")
+
+    client = LLMClient(allow_lite_fallback=allow_lite_fallback)
+    sys_prompt = _build_system_prompt(union_profile, recent_history=[])
+    item_by_id = {i["id"]: i for i in items}
+    scored_map: dict[str, ScoredItem] = {}
+
+    for b_idx in range(num_batches):
+        if b_idx > 0 and pace_seconds > 0:
+            time.sleep(pace_seconds)
+        batch = items[b_idx * batch_size : (b_idx + 1) * batch_size]
+        batch_mapped, last_model = _score_batch(client, batch, req_scoring, sys_prompt)
+        scored_map.update(batch_mapped)
+        print(f"  [SHARED] Batch {b_idx + 1}/{num_batches} ({last_model}): {len(batch_mapped)}/{len(batch)} scored")
+
+    main_topics_map = {t["name"].lower(): t["name"] for t in union_topics}
+    shared_records: list[dict] = []
+    for item_id, raw in item_by_id.items():
+        s = scored_map.get(item_id)
+        if not s:
+            continue
+        shared_records.append({
+            "id": item_id,
+            "title": raw.get("title", ""),
+            "link": raw.get("link", ""),
+            "source": raw.get("source", {}),
+            "category": raw.get("category", ""),
+            "tier": raw.get("tier", 3),
+            "published": raw.get("published", ""),
+            "snippet": raw.get("snippet", ""),
+            "topic": _normalize_topic(s.topic, main_topics_map),
+            "region": s.region,
+            "score": s.score,
+            "ticker": (s.ticker or "").strip().upper() or None,
+            "preferred_sector": bool(s.preferred_sector),
+            "misc_category": (s.misc_category or "").strip() or None,
+            "reason": s.reason,
+        })
+    return shared_records
+
+
+def select_for_user_from_shared(
+    user: UserProfile,
+    shared_scored: list[dict],
+) -> dict:
+    """Deterministic per-user selection from the shared scored pool (0 LLM calls)."""
+    recent_history = load_recent_history(user.email)
+    user_topic_map = {t["name"].lower(): t["name"] for t in user.topics}
+    ignore_terms = [x.strip().lower() for x in (user.ignore or []) if x and len(x.strip()) >= 3]
+    user_teams_low = [tm.lower() for tm in user.sports_teams]
+    user_misc_low = {m["name"].lower() for m in user.misc_topics}
+
+    eligible_records: list[dict] = []
+    for rec in shared_scored:
+        is_dup, _ = is_duplicate_of_history(rec, recent_history)
+        if is_dup:
+            continue
+        text_blob = f"{rec.get('title', '')} {rec.get('snippet', '')}".lower()
+        if ignore_terms and any(term in text_blob for term in ignore_terms):
+            continue
+
+        topic = rec["topic"]
+        if topic == "Sports_Team_News":
+            if not user_teams_low or not any(
+                tm in text_blob or tm.split()[-1] in text_blob for tm in user_teams_low
+            ):
+                continue
+        elif topic == "Misc_Interest":
+            mc = (rec.get("misc_category") or "").lower()
+            if user_misc_low and mc and mc not in user_misc_low:
+                continue
+        elif topic not in ("Economic_Event", "Stock_Mover", "Sports_Team_Sales", "Ignore"):
+            mapped = user_topic_map.get(topic.lower())
+            if not mapped:
+                continue
+            rec = {**rec, "topic": mapped}
+
+        eligible_records.append(rec)
+
+    selection = select_articles(eligible_records, user)
+    return {"scored": eligible_records, "selection": selection}
 
 
 def main():

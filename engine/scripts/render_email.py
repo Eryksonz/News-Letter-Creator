@@ -145,6 +145,7 @@ def render_digest_html(
     target_read_minutes: int = 5,
     enabled_sections: list[str] | None = None,
     manage_url: str | None = None,
+    unsubscribe_url: str | None = None,
     embed_mode: str = "data_uri",
 ) -> str:
     """Render structured digest payload into clean editorial Light/Dark mobile-friendly HTML."""
@@ -426,11 +427,16 @@ def render_digest_html(
             )
         misc_section = _section_heading("Culture & Interests", top_margin=_top_m()) + "".join(misc_html)
 
-    manage_footer = ""
+    footer_links: list[str] = []
     if manage_url:
-        manage_footer = (
-            f' · <a class="link-neutral" href="{escape(manage_url)}" style="color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Update preferences or unsubscribe</a>'
+        footer_links.append(
+            f'<a class="link-neutral" href="{escape(manage_url)}" style="color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Manage preferences</a>'
         )
+    if unsubscribe_url:
+        footer_links.append(
+            f'<a class="link-neutral" href="{escape(unsubscribe_url)}" style="color:{INK_PRIMARY};text-decoration:underline;font-weight:600;">Unsubscribe in one click</a>'
+        )
+    manage_footer = (" · " + " · ".join(footer_links)) if footer_links else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
