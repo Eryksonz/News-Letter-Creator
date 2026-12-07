@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Loader2, Plus, Send, X } from "lucide-react";
+import { Check, Copy, Loader2, Send } from "lucide-react";
 import { MARKET_ASSETS, MISC_CATALOG, normalizeProfile } from "@/lib/catalog";
 import type { NewsletterProfile, SectionKey, SubscriberRecord } from "@/lib/types";
+import { SportsTeamPicker } from "@/components/SportsTeamPicker";
 
 interface FormatDeliveryPanelProps {
   profile: NewsletterProfile;
@@ -73,7 +74,6 @@ export function FormatDeliveryPanel({
   onUpdateStatus,
   onSendSample,
 }: FormatDeliveryPanelProps) {
-  const [teamInput, setTeamInput] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
 
   const indexAssets = MARKET_ASSETS.filter((a) => a.group === "index");
@@ -121,11 +121,10 @@ export function FormatDeliveryPanel({
     );
   };
 
-  const addSportsTeam = (raw: string) => {
-    const clean = raw.trim();
+  const addSportsTeam = (canonicalName: string) => {
+    const clean = canonicalName.trim();
     if (!clean) return;
     if (profile.sports.teams.some((t) => t.toLowerCase() === clean.toLowerCase())) {
-      setTeamInput("");
       return;
     }
     onChangeProfile(
@@ -134,7 +133,6 @@ export function FormatDeliveryPanel({
         sports: { ...profile.sports, teams: [...profile.sports.teams, clean] },
       })
     );
-    setTeamInput("");
   };
 
   const removeSportsTeam = (team: string) => {
@@ -469,63 +467,13 @@ export function FormatDeliveryPanel({
           <span className="block font-mono text-[11px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
             Sports teams
           </span>
-          {profile.sports.teams.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {profile.sports.teams.map((team) => (
-                <span
-                  key={team}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-medium text-white dark:bg-white dark:text-[#0A0A0A]"
-                >
-                  <span>{team}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeSportsTeam(team)}
-                    aria-label={`Remove ${team}`}
-                    className="opacity-70 hover:opacity-100"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              addSportsTeam(teamInput);
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              value={teamInput}
-              onChange={(e) => setTeamInput(e.target.value)}
-              placeholder="Add any sports team..."
-              className="h-10 flex-1 rounded-full border-0 bg-[#F4F4F4] px-4 text-sm text-[#111111] placeholder:text-[#8A8A8A] focus:bg-[#EDEDED] focus:outline-none dark:bg-[#171717] dark:text-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:bg-[#1F1F1F]"
-            />
-            <button
-              type="submit"
-              disabled={!teamInput.trim()}
-              aria-label="Add team"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F4F4F4] text-[#525252] transition-colors hover:bg-[#E5E5E5] hover:text-[#111111] disabled:opacity-30 dark:bg-[#171717] dark:text-[#A3A3A3] dark:hover:bg-[#242424] dark:hover:text-white"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-          </form>
-
-          <div className="flex flex-wrap gap-3 pt-0.5 text-xs text-[#8A8A8A] dark:text-[#737373]">
-            {QUICK_TEAMS.filter((t) => !profile.sports.teams.includes(t)).map((team) => (
-              <button
-                key={team}
-                type="button"
-                onClick={() => addSportsTeam(team)}
-                className="transition-colors hover:text-[#111111] dark:hover:text-white"
-              >
-                + {team}
-              </button>
-            ))}
-          </div>
+          <SportsTeamPicker
+            teams={profile.sports.teams}
+            quickTeams={QUICK_TEAMS}
+            onAddTeam={addSportsTeam}
+            onRemoveTeam={removeSportsTeam}
+            variant="dashboard"
+          />
         </div>
       </section>
 

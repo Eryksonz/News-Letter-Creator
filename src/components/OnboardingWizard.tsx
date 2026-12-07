@@ -8,8 +8,6 @@ import {
   Check,
   Eye,
   LayoutDashboard,
-  Plus,
-  X,
 } from "lucide-react";
 import {
   MARKET_ASSETS,
@@ -25,6 +23,7 @@ import { CustomTopicDesk } from "./CustomTopicDesk";
 import { EmailPreviewModal } from "./EmailPreviewModal";
 import { PasswordlessAuthCard } from "./PasswordlessAuthCard";
 import { SiteFooter } from "./SiteFooter";
+import { SportsTeamPicker } from "./SportsTeamPicker";
 import { ThemeToggle } from "./ThemeToggle";
 
 const DRAFT_STORAGE_KEY = "briefing_studio_onboarding_v2";
@@ -96,7 +95,6 @@ export function OnboardingWizard() {
   const [profile, setProfile] = useState<NewsletterProfile>(() => createDefaultProfile());
   const [hydrated, setHydrated] = useState(false);
 
-  const [teamInput, setTeamInput] = useState("");
   const [sliderValues, setSliderValues] = useState<Record<string, number>>({});
   const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -359,8 +357,8 @@ export function OnboardingWizard() {
     });
   };
 
-  const addSportsTeam = (raw: string) => {
-    const clean = raw.trim();
+  const addSportsTeam = (canonicalName: string) => {
+    const clean = canonicalName.trim();
     if (!clean) return;
     setProfile((prev) => {
       if (prev.sports.teams.some((t) => t.toLowerCase() === clean.toLowerCase())) {
@@ -371,7 +369,6 @@ export function OnboardingWizard() {
         sports: { ...prev.sports, teams: [...prev.sports.teams, clean] },
       });
     });
-    setTeamInput("");
   };
 
   const removeSportsTeam = (team: string) => {
@@ -794,63 +791,13 @@ export function OnboardingWizard() {
                   Sports teams
                 </span>
 
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    addSportsTeam(teamInput);
-                  }}
-                  className="flex gap-2"
-                >
-                  <input
-                    type="text"
-                    value={teamInput}
-                    onChange={(e) => setTeamInput(e.target.value)}
-                    placeholder="Add any NFL, NBA, MLB, or NHL team..."
-                    className="h-11 flex-1 rounded-full border border-[#D4D4D4] bg-neutral-100/75 px-4 text-[16px] sm:text-sm text-[#111111] caret-[#111111] placeholder:text-[#737373] transition-colors focus:border-[#111111] focus:bg-neutral-100 focus:outline-none dark:border-[#333333] dark:bg-neutral-900/75 dark:text-[#FAFAFA] dark:caret-[#FAFAFA] dark:placeholder:text-[#737373] dark:focus:border-white dark:focus:bg-neutral-900"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!teamInput.trim()}
-                    aria-label="Add team"
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#111111] bg-white text-[#111111] transition-all hover:bg-[#111111] hover:text-white active:scale-95 disabled:opacity-30 dark:border-white dark:bg-[#0A0A0A] dark:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </form>
-
-                {profile.sports.teams.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {profile.sports.teams.map((team) => (
-                      <span
-                        key={team}
-                        className="animate-check-pop inline-flex items-center gap-1.5 rounded-full border border-[#D4D4D4] bg-[#E5E5E5] px-3.5 py-1.5 text-xs font-medium text-[#111111] dark:border-white dark:bg-white dark:text-[#0A0A0A]"
-                      >
-                        <span>{team}</span>
-                        <button
-                          type="button"
-                          onClick={() => removeSportsTeam(team)}
-                          aria-label={`Remove ${team}`}
-                          className="opacity-65 transition-opacity hover:opacity-100"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_TEAMS.filter((t) => !profile.sports.teams.includes(t)).map((team) => (
-                    <button
-                      key={team}
-                      type="button"
-                      onClick={() => addSportsTeam(team)}
-                      className="rounded-full border border-[#E5E5E5] px-3 py-1 text-xs text-[#737373] transition-all hover:border-[#A3A3A3] hover:text-[#111111] active:scale-[0.96] dark:border-[#262626] dark:text-[#A3A3A3] dark:hover:border-[#525252] dark:hover:text-white"
-                    >
-                      + {team}
-                    </button>
-                  ))}
-                </div>
+                <SportsTeamPicker
+                  teams={profile.sports.teams}
+                  quickTeams={QUICK_TEAMS}
+                  onAddTeam={addSportsTeam}
+                  onRemoveTeam={removeSportsTeam}
+                  variant="wizard"
+                />
               </div>
             </div>
           )}

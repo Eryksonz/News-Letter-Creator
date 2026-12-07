@@ -1,4 +1,5 @@
 import type { NewsletterProfile, SectionKey } from "./types";
+import { resolveSportsTeam } from "./sportsCatalog";
 
 export interface CatalogTopic {
   name: string;
@@ -368,9 +369,13 @@ export function normalizeProfile(input: Partial<NewsletterProfile>): NewsletterP
     )
   );
 
-  // Clean sports teams & misc topics
+  // Clean & strictly validate sports teams against the verified sports directory
   merged.sports.teams = Array.from(
-    new Set((merged.sports.teams || []).map((t) => t.trim()).filter(Boolean))
+    new Set(
+      (merged.sports.teams || [])
+        .map((t) => resolveSportsTeam(String(t || ""))?.name || "")
+        .filter(Boolean)
+    )
   );
   merged.misc_topics = (merged.misc_topics || [])
     .filter((m) => m && m.name && m.name.trim())
