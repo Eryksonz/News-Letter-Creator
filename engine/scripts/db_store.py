@@ -587,6 +587,45 @@ def record_digest_run_db(
         LOCAL_DB_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+_CHART_UPLOAD_CACHE: dict[str, str] = {}
+
+
+def save_chart_png_db(raw_bytes: bytes) -> str | None:
+    """Persist a chart PNG in Neon Postgres (`digest_charts`) and return its content-hash ID."""
+    if not raw_bytes or not has_postgres():
+        return None
+    chart_id = hashlib.sha256(raw_bytes).hexdigest()[:24]
+    if chart_id in _CHART_UPLOAD_CACHE:
+        return _CHART_UPLOAD_CACHE[chart_id]
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS digest_charts (
+                      id TEXT PRIMARY KEY,
+                      mime_type TEXT NOT NULL DEFAULT 'image/png',
+                      data BYTEA NOT NULL,
+                      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    INSERT INTO digest_charts (id, mime_type, data, created_at)
+                    VALUES (%s, 'image/png', %s, NOW())
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    (chart_id, raw_bytes),
+                )
+            conn.commit()
+        _CHART_UPLOAD_CACHE[chart_id] = chart_id
+        return chart_id
+    except Exception as exc:
+        print(f"[CHART UPLOAD WARNING] {exc}")
+        return None
+
+
 def prune_old_records_db() -> None:
     """Keep Neon Postgres well within the 1 GB free tier permanently."""
     if not has_postgres():
@@ -605,6 +644,9 @@ def prune_old_records_db() -> None:
                 )
                 cur.execute(
                     "DELETE FROM daily_story_cards WHERE edition_date < CURRENT_DATE - 7"
+                )
+                cur.execute(
+                    "DELETE FROM digest_charts WHERE created_at < NOW() - INTERVAL '30 days'"
                 )
             conn.commit()
     except Exception as exc:

@@ -233,6 +233,8 @@ def render_personalized_digest(
         or os.getenv("BETTER_AUTH_URL")
         or ""
     ).strip().rstrip("/")
+    if app_url.startswith("https://www."):
+        app_url = "https://" + app_url[len("https://www."):]
     manage_url = f"{app_url}/dashboard" if app_url else None
     unsubscribe_url = build_unsubscribe_url(app_url, sub_id, recipient)
 
@@ -264,7 +266,9 @@ def render_personalized_digest(
     digest = payload["digest"]
     market_data = payload.get("market_data", [])
 
-    # Render self-contained HTML (data_uri embeds sparklines reliably across Brevo & all clients)
+    # Host chart PNGs over HTTPS (`/api/charts/<hash>.png`) so Gmail, Outlook, Yahoo,
+    # Apple Mail, and ProtonMail all render graphics reliably (Gmail strips data: URIs).
+    embed_mode = "hosted_url" if (app_url and os.getenv("DATABASE_URL")) else "data_uri"
     html_content = render_digest_html(
         digest=digest,
         market_data=market_data,
@@ -275,8 +279,9 @@ def render_personalized_digest(
         enabled_sections=enabled_sections,
         manage_url=manage_url,
         unsubscribe_url=unsubscribe_url,
-        embed_mode="data_uri",
+        embed_mode=embed_mode,
         late_notice=late_notice,
+        app_url=app_url or None,
     )
 
     return {

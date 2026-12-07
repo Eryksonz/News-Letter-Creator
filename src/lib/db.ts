@@ -282,6 +282,13 @@ export async function ensureSchema(): Promise<void> {
       insight TEXT,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS digest_charts (
+      id TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL DEFAULT 'image/png',
+      data BYTEA NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   schemaReady = true;
 }
@@ -1545,5 +1552,28 @@ export async function upsertStoryEnrichmentsToDb(
     }
   } catch {
     // Non-fatal cache write error
+  }
+}
+
+export async function getDigestChartFromDb(
+  id: string
+): Promise<{ mimeType: string; data: Buffer } | null> {
+  if (!HAS_POSTGRES) return null;
+  const cleanId = id.replace(/\.png$/i, "").trim().toLowerCase();
+  if (!/^[a-f0-9]{12,64}$/.test(cleanId)) return null;
+  try {
+    await ensureSchema();
+    const res = await getDbPool().query<{ mime_type: string; data: Buffer }>(
+      `SELECT mime_type, data FROM digest_charts WHERE id = $1 LIMIT 1`,
+      [cleanId]
+    );
+    const row = res.rows[0];
+    if (!row || !row.data) return null;
+    return {
+      mimeType: row.mime_type || "image/png",
+      data: Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data),
+    };
+  } catch {
+    return null;
   }
 }

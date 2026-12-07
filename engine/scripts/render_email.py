@@ -50,26 +50,51 @@ def stock_chart_cid(ticker: str) -> str:
     return f"stock_chart_{safe}"
 
 
-def _img_src_from_file(fpath: Path, cid: str, embed_mode: str) -> str | None:
+def _img_src_from_file(
+    fpath: Path,
+    cid: str,
+    embed_mode: str,
+    app_url: str | None = None,
+) -> str | None:
     if not fpath.is_file():
         return None
     if embed_mode == "cid":
         return f"cid:{cid}"
     raw = fpath.read_bytes()
+    if embed_mode == "hosted_url" and app_url:
+        try:
+            from db_store import save_chart_png_db
+
+            chart_id = save_chart_png_db(raw)
+            if chart_id:
+                base = app_url.strip().rstrip("/")
+                return f"{base}/api/charts/{chart_id}.png"
+        except Exception:
+            pass
     b64 = base64.b64encode(raw).decode("ascii")
     return f"data:image/png;base64,{b64}"
 
 
-def _sparkline_img_src(ticker: str, embed_mode: str) -> str | None:
-    return _img_src_from_file(SPARK_DIR / sparkline_filename(ticker), sparkline_cid(ticker), embed_mode)
+def _sparkline_img_src(ticker: str, embed_mode: str, app_url: str | None = None) -> str | None:
+    return _img_src_from_file(
+        SPARK_DIR / sparkline_filename(ticker),
+        sparkline_cid(ticker),
+        embed_mode,
+        app_url=app_url,
+    )
 
 
-def _stock_chart_img_src(ticker: str, chart_file: str | None, embed_mode: str) -> str | None:
+def _stock_chart_img_src(
+    ticker: str,
+    chart_file: str | None,
+    embed_mode: str,
+    app_url: str | None = None,
+) -> str | None:
     fname = chart_file or (stock_chart_filename(ticker) if ticker else "")
     if not fname:
         return None
     cid = stock_chart_cid(ticker) if ticker else Path(fname).stem
-    return _img_src_from_file(SPARK_DIR / fname, cid, embed_mode)
+    return _img_src_from_file(SPARK_DIR / fname, cid, embed_mode, app_url=app_url)
 
 
 def _fmt_level(val: float | None, group: str, ticker: str) -> str:
@@ -148,6 +173,7 @@ def render_digest_html(
     unsubscribe_url: str | None = None,
     embed_mode: str = "data_uri",
     late_notice: str | None = None,
+    app_url: str | None = None,
 ) -> str:
     """Render structured digest payload into clean editorial Light/Dark mobile-friendly HTML."""
     sec_set = set(enabled_sections or [
@@ -256,7 +282,7 @@ def render_digest_html(
                 move_html = f'<span class="txt-muted" style="color:{INK_MUTED};font-size:12px;">open {level_str} · {escape(m.get("digest_note") or "change unavailable")}</span>'
                 cause_html = ""
 
-            img_src = _sparkline_img_src(ticker, embed_mode) if ticker else None
+            img_src = _sparkline_img_src(ticker, embed_mode, app_url=app_url) if ticker else None
             img_html = (
                 f'<div style="margin:8px 0 4px 0;">'
                 f'<img class="comm-spark" src="{img_src}" alt="{escape(cname)} 30-day sparkline" width="260" '
@@ -331,7 +357,7 @@ def render_digest_html(
                 q_color = _change_color(vq.get("change_pct"))
                 q_cls = _change_class(vq.get("change_pct"))
                 quote_html = f' <span class="{q_cls}" style="font-size:13px;font-weight:700;color:{q_color};margin-left:6px;font-variant-numeric:tabular-nums;">${vq["latest_price"]:,.2f} ({vq["change_pct"]:+.2f}%)</span>'
-            chart_src = _stock_chart_img_src(raw_ticker, sotd.get("chart_file"), embed_mode)
+            chart_src = _stock_chart_img_src(raw_ticker, sotd.get("chart_file"), embed_mode, app_url=app_url)
             chart_html = ""
             if chart_src:
                 img_tag = f'<img src="{chart_src}" alt="{ticker or company} stock chart" style="display:block;width:100%;max-width:560px;height:auto;border:0;" />'
