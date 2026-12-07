@@ -487,40 +487,6 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     }
   }, [authUser, subscriber, manageToken, hasUnsavedServerChanges, handleSaveToCloud, profile, showNotice]);
 
-  const handleDownloadZip = useCallback(async () => {
-    setBusyAction("zip");
-    try {
-      const slug = (profile.newsletter_title || "my-daily-briefing")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 44);
-      const res = await fetch("/api/github/download-zip", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profile: normalizeProfile(profile),
-          repoName: slug || "my-daily-briefing",
-        }),
-      });
-      if (!res.ok) throw new Error("Failed to build ZIP");
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${slug || "my-daily-briefing"}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showNotice("Downloaded repository ZIP");
-    } catch (err) {
-      showNotice(err instanceof Error ? err.message : "ZIP export failed");
-    } finally {
-      setBusyAction(null);
-    }
-  }, [profile, showNotice]);
-
   if (initialLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center gap-2 bg-white text-sm text-[#737373] dark:bg-[#0A0A0A] dark:text-[#A3A3A3]">
@@ -568,16 +534,16 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
     <div className="flex min-h-[100dvh] flex-col bg-white text-[#111111] transition-colors dark:bg-[#0A0A0A] dark:text-[#FAFAFA]">
       {/* Zero-noise Top Header matching Briefing Studio */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md dark:bg-[#0A0A0A]/90">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-5">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link
             href="/"
-            className="text-sm font-semibold tracking-tight text-[#111111] transition-opacity hover:opacity-70 dark:text-[#FAFAFA]"
+            className="shrink-0 whitespace-nowrap text-sm font-semibold tracking-tight text-[#111111] transition-opacity hover:opacity-70 dark:text-[#FAFAFA]"
           >
             Briefing Studio
           </Link>
 
           {/* Quiet Desktop Nav */}
-          <nav aria-label="Dashboard sections" className="hidden items-center gap-6 sm:flex">
+          <nav aria-label="Dashboard sections" className="hidden shrink-0 items-center gap-6 sm:flex">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -585,7 +551,7 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative py-1 text-xs transition-colors ${
+                  className={`relative shrink-0 whitespace-nowrap py-1 text-xs transition-colors ${
                     active
                       ? "font-semibold text-[#111111] dark:text-[#FAFAFA]"
                       : "font-medium text-[#737373] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
@@ -606,23 +572,23 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
           </nav>
 
           {/* Quiet Right Controls */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {authUser || subscriber ? (
               <>
                 <button
                   type="button"
                   onClick={handleSaveToCloud}
                   disabled={busyAction === "save" || (Boolean(subscriber) && !hasUnsavedServerChanges)}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all ${
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-all ${
                     hasUnsavedServerChanges || !subscriber
                       ? "bg-[#111111] text-white hover:opacity-85 dark:bg-white dark:text-[#0A0A0A]"
                       : "text-[#A3A3A3] dark:text-[#737373]"
                   }`}
                 >
                   {busyAction === "save" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                   ) : subscriber && !hasUnsavedServerChanges ? (
-                    <Check className="h-3.5 w-3.5" />
+                    <Check className="h-3.5 w-3.5 shrink-0" />
                   ) : null}
                   <span>{hasUnsavedServerChanges || !subscriber ? "Save" : "Saved"}</span>
                 </button>
@@ -631,9 +597,9 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
                     type="button"
                     onClick={handleSignOut}
                     title={`Sign out (${authUser.email})`}
-                    className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-colors hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-[#737373] transition-colors hover:bg-[#F5F5F5] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
                   >
-                    <LogOut className="h-3.5 w-3.5" />
+                    <LogOut className="h-3.5 w-3.5 shrink-0" />
                     <span className="hidden md:inline">Sign out</span>
                   </button>
                 )}
@@ -641,19 +607,21 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
             ) : (
               <Link
                 href="/login"
-                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#111111] px-3.5 text-xs font-medium text-white transition-opacity hover:opacity-85 dark:bg-white dark:text-[#0A0A0A]"
+                className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full border border-[#E5E5E5] px-3 text-xs font-medium text-[#111111] transition-all hover:border-[#111111] hover:bg-[#111111] hover:text-white active:scale-95 dark:border-[#2A2A2A] dark:text-[#FAFAFA] dark:hover:border-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
               >
-                <span>Sign in</span>
+                Sign in
               </Link>
             )}
-            <ThemeToggle />
+            <div className="shrink-0">
+              <ThemeToggle />
+            </div>
           </div>
         </div>
 
         {/* Clean Mobile Nav Row */}
         <nav
           aria-label="Mobile dashboard sections"
-          className="mx-auto flex max-w-4xl items-center gap-5 border-b border-[#F2F2F2] px-5 pb-2.5 pt-0.5 dark:border-[#1A1A1A] sm:hidden"
+          className="mx-auto flex max-w-5xl items-center gap-5 overflow-x-auto border-b border-[#F2F2F2] px-4 pb-2.5 pt-0.5 dark:border-[#1A1A1A] sm:hidden"
         >
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
@@ -662,7 +630,7 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative py-1 text-xs transition-colors ${
+                className={`relative shrink-0 whitespace-nowrap py-1 text-xs transition-colors ${
                   active
                     ? "font-semibold text-[#111111] dark:text-[#FAFAFA]"
                     : "font-medium text-[#737373] dark:text-[#A3A3A3]"
@@ -759,7 +727,6 @@ export function NewsletterDashboard({ manageToken }: NewsletterDashboardProps) {
               onLookupEmail={handleLookupEmail}
               onUpdateStatus={subscriber ? handleUpdateStatus : undefined}
               onSendSample={subscriber ? handleSendSample : undefined}
-              onDownloadZip={handleDownloadZip}
             />
           )}
         </div>

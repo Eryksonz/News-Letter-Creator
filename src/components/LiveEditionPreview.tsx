@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye } from "lucide-react";
-import { MARKET_ASSETS, TOPIC_CATALOG } from "@/lib/catalog";
+import { MARKET_ASSETS, TOPIC_CATALOG, formatDeliverySchedule } from "@/lib/catalog";
 import type { NewsletterProfile } from "@/lib/types";
 
 interface LiveEditionPreviewProps {
@@ -62,7 +62,7 @@ export function LiveEditionPreview({
               To: {profile.user.email || "you@example.com"}
             </span>
             <span className="shrink-0 tabular-nums">
-              {profile.delivery.weekdays_only ? "Weekdays" : "Daily"} · {profile.delivery.time_et} ET
+              {formatDeliverySchedule(profile, { compact: true })}
             </span>
           </div>
         </div>

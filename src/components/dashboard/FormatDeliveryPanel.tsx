@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Download, Loader2, Plus, Send, X } from "lucide-react";
+import { Check, Copy, Loader2, Plus, Send, X } from "lucide-react";
 import { MARKET_ASSETS, MISC_CATALOG, normalizeProfile } from "@/lib/catalog";
 import type { NewsletterProfile, SectionKey, SubscriberRecord } from "@/lib/types";
 
@@ -15,7 +15,6 @@ interface FormatDeliveryPanelProps {
   onLookupEmail: (email: string) => void;
   onUpdateStatus?: (status: "active" | "paused" | "unsubscribed") => void;
   onSendSample?: () => void;
-  onDownloadZip: () => void;
 }
 
 const SECTION_OPTIONS: { key: SectionKey; label: string }[] = [
@@ -73,10 +72,8 @@ export function FormatDeliveryPanel({
   onLookupEmail,
   onUpdateStatus,
   onSendSample,
-  onDownloadZip,
 }: FormatDeliveryPanelProps) {
   const [teamInput, setTeamInput] = useState("");
-  const [lookupInput, setLookupInput] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
 
   const indexAssets = MARKET_ASSETS.filter((a) => a.group === "index");
@@ -235,84 +232,103 @@ export function FormatDeliveryPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {[
-            { label: "Weekdays", weekdaysOnly: true },
-            { label: "Every day", weekdaysOnly: false },
-          ].map((opt) => {
-            const active = profile.delivery.weekdays_only === opt.weekdaysOnly;
-            return (
-              <button
-                key={opt.label}
-                type="button"
-                onClick={() =>
+        <div className="space-y-3.5 pt-2">
+          <div>
+            <span className="mb-2 block font-mono text-[10px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+              Cadence
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { label: "Weekdays", weekdaysOnly: true },
+                { label: "Every day", weekdaysOnly: false },
+              ].map((opt) => {
+                const active = profile.delivery.weekdays_only === opt.weekdaysOnly;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() =>
+                      onChangeProfile({
+                        ...profile,
+                        delivery: { ...profile.delivery, weekdays_only: opt.weekdaysOnly },
+                      })
+                    }
+                    className={chipClass(active)}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+                Local time
+              </label>
+              <select
+                value={
+                  DELIVERY_TIMES.some(
+                    (t) => t.value === (profile.delivery.time_local || profile.delivery.time_et)
+                  )
+                    ? profile.delivery.time_local || profile.delivery.time_et
+                    : "08:00"
+                }
+                onChange={(e) =>
                   onChangeProfile({
                     ...profile,
-                    delivery: { ...profile.delivery, weekdays_only: opt.weekdaysOnly },
+                    delivery: {
+                      ...profile.delivery,
+                      time_et: e.target.value,
+                      time_local: e.target.value,
+                    },
                   })
                 }
-                className={chipClass(active)}
+                aria-label="Local delivery time"
+                className={inputClass}
               >
-                {opt.label}
-              </button>
-            );
-          })}
+                {DELIVERY_TIMES.map((t) => (
+                  <option
+                    key={t.value}
+                    value={t.value}
+                    className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+                  >
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <select
-            value={
-              DELIVERY_TIMES.some(
-                (t) => t.value === (profile.delivery.time_local || profile.delivery.time_et)
-              )
-                ? profile.delivery.time_local || profile.delivery.time_et
-                : "08:00"
-            }
-            onChange={(e) =>
-              onChangeProfile({
-                ...profile,
-                delivery: {
-                  ...profile.delivery,
-                  time_et: e.target.value,
-                  time_local: e.target.value,
-                },
-              })
-            }
-            aria-label="Local delivery time"
-            className="h-9 rounded-full border-0 bg-[#F4F4F4] px-3.5 text-sm font-medium text-[#111111] focus:outline-none dark:bg-[#171717] dark:text-[#FAFAFA]"
-          >
-            {DELIVERY_TIMES.map((t) => (
-              <option
-                key={t.value}
-                value={t.value}
-                className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+            <div>
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-[#8A8A8A] dark:text-[#737373]">
+                Timezone
+              </label>
+              <select
+                value={profile.user.timezone || "America/New_York"}
+                onChange={(e) =>
+                  onChangeProfile({
+                    ...profile,
+                    user: { ...profile.user, timezone: e.target.value },
+                  })
+                }
+                aria-label="Timezone"
+                className={inputClass}
               >
-                {t.label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={profile.user.timezone || "America/New_York"}
-            onChange={(e) =>
-              onChangeProfile({
-                ...profile,
-                user: { ...profile.user, timezone: e.target.value },
-              })
-            }
-            aria-label="Timezone"
-            className="h-9 max-w-[200px] rounded-full border-0 bg-[#F4F4F4] px-3.5 text-sm font-medium text-[#111111] focus:outline-none dark:bg-[#171717] dark:text-[#FAFAFA]"
-          >
-            {Array.from(
-              new Set([profile.user.timezone || "America/New_York", ...COMMON_TIMEZONES])
-            ).map((tz) => (
-              <option
-                key={tz}
-                value={tz}
-                className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
-              >
-                {tz.replace("_", " ")}
-              </option>
-            ))}
-          </select>
+                {Array.from(
+                  new Set([profile.user.timezone || "America/New_York", ...COMMON_TIMEZONES])
+                ).map((tz) => (
+                  <option
+                    key={tz}
+                    value={tz}
+                    className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+                  >
+                    {tz.replace(/_/g, " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -513,17 +529,17 @@ export function FormatDeliveryPanel({
         </div>
       </section>
 
-      {/* 5. Sync, Delivery & Export */}
+      {/* 5. Account & Delivery */}
       <section className="space-y-5 border-t border-[#F0F0F0] pt-8 dark:border-[#1A1A1A]">
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
             onClick={onSaveToCloud}
             disabled={busyAction !== null}
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-[#111111] px-5 text-sm font-medium text-white transition-opacity hover:opacity-85 active:scale-[0.98] disabled:opacity-40 dark:bg-white dark:text-[#0A0A0A]"
+            className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-[#111111] px-5 text-sm font-medium text-white transition-opacity hover:opacity-85 active:scale-[0.98] disabled:opacity-40 dark:bg-white dark:text-[#0A0A0A]"
           >
             {busyAction === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            <span>{subscriber ? "Save changes" : "Save & get link"}</span>
+            <span>{subscriber ? "Save changes" : "Sign in to save"}</span>
           </button>
 
           {subscriber && onSendSample && (
@@ -531,7 +547,7 @@ export function FormatDeliveryPanel({
               type="button"
               onClick={onSendSample}
               disabled={busyAction !== null}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] transition-colors hover:text-[#111111] disabled:opacity-40 dark:text-[#A3A3A3] dark:hover:text-white"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#525252] transition-colors hover:text-[#111111] disabled:opacity-40 dark:text-[#A3A3A3] dark:hover:text-white"
             >
               {busyAction === "sample" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -541,20 +557,6 @@ export function FormatDeliveryPanel({
               <span>Send sample</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onDownloadZip}
-            disabled={busyAction !== null}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#737373] transition-colors hover:text-[#111111] disabled:opacity-40 dark:text-[#8E8E8E] dark:hover:text-white"
-          >
-            {busyAction === "zip" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Download className="h-3.5 w-3.5" />
-            )}
-            <span>Export ZIP</span>
-          </button>
         </div>
 
         {manageUrl && (
@@ -610,16 +612,22 @@ export function FormatDeliveryPanel({
             )}
           </div>
         ) : (
-          <div className="pt-2 text-xs text-[#737373] dark:text-[#8E8E8E]">
-            Already subscribed?{" "}
+          <div className="flex flex-col gap-3 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] p-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#242424] dark:bg-[#141414]">
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium text-[#111111] dark:text-[#FAFAFA]">
+                Sync across devices
+              </p>
+              <p className="text-xs text-[#737373] dark:text-[#8E8E8E]">
+                Sign in with a 6-digit email code or magic link to save and manage daily delivery.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => onLookupEmail(lookupInput || profile.user.email || "")}
-              className="font-medium text-[#111111] underline underline-offset-2 hover:opacity-75 dark:text-[#FAFAFA]"
+              onClick={() => onLookupEmail(profile.user.email || "")}
+              className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-[#111111] px-4 text-xs font-medium text-white transition-opacity hover:opacity-85 dark:bg-white dark:text-[#0A0A0A]"
             >
-              Sign in with a 6-digit email code or magic link
-            </button>{" "}
-            to load and sync your briefing across devices.
+              Sign in
+            </button>
           </div>
         )}
       </section>

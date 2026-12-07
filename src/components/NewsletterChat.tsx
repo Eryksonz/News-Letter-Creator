@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { createDefaultProfile } from "@/lib/catalog";
 import type {
@@ -11,8 +10,8 @@ import type {
   NewsletterProfile,
 } from "@/lib/types";
 import { BlueprintSheet } from "./BlueprintSheet";
-import { DeployRepoCard } from "./DeployRepoCard";
 import { EmailPreviewModal } from "./EmailPreviewModal";
+import { PasswordlessAuthCard } from "./PasswordlessAuthCard";
 import { SiteFooter } from "./SiteFooter";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -24,14 +23,14 @@ const STAGES: { key: InterviewStage; num: string; label: string }[] = [
   { key: "markets", num: "3", label: "Markets" },
   { key: "misc_sports", num: "4", label: "Sports & Culture" },
   { key: "custom_topic", num: "5", label: "Custom Topic" },
-  { key: "delivery_contact", num: "6", label: "Email & Repo" },
+  { key: "delivery_contact", num: "6", label: "Delivery & Email" },
 ];
 
 const INITIAL_MESSAGE: ChatMessage = {
   id: "welcome-1",
   role: "assistant",
   content:
-    "Six short questions to configure your daily briefing. Once finished, you can deploy it straight into a private GitHub repository under your account that emails you automatically.\n\nFirst: outside of general financial markets, which sectors or topics do you want to follow? (Energy, Tech/AI, Healthcare, Defense, Consumer, Financial Services/Fintech, Real Estate, Industrials, Geopolitics, Crypto, Climate—or anything custom.)",
+    "Six short questions to configure your daily briefing. Once finished, confirm your email with a quick 6-digit code or magic link to activate automated daily delivery.\n\nFirst: outside of general financial markets, which sectors or topics do you want to follow? (Energy, Tech/AI, Healthcare, Defense, Consumer, Financial Services/Fintech, Real Estate, Industrials, Geopolitics, Crypto, Climate—or anything custom.)",
   quickReplies: [
     "Markets, Tech/AI & Energy",
     "Markets, Healthcare & Fintech",
@@ -42,10 +41,6 @@ const INITIAL_MESSAGE: ChatMessage = {
 };
 
 export function NewsletterChat() {
-  const searchParams = useSearchParams();
-  const githubConnected = searchParams.get("githubConnected");
-  const githubError = searchParams.get("githubError");
-
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_MESSAGE]);
   const [profile, setProfile] = useState<NewsletterProfile>(() => createDefaultProfile());
   const [stage, setStage] = useState<InterviewStage>("topics");
@@ -64,7 +59,7 @@ export function NewsletterChat() {
   const deployRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Restore saved chat & profile automatically after GitHub OAuth redirect
+  // Restore saved chat & profile from session storage
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(DRAFT_STORAGE_KEY);
@@ -90,7 +85,7 @@ export function NewsletterChat() {
     } catch {
       // ignore storage errors
     }
-  }, [githubConnected]);
+  }, []);
 
   const persistDraft = useCallback(() => {
     try {
@@ -218,7 +213,7 @@ export function NewsletterChat() {
   const currentStageIdx =
     stage === "ready" ? STAGES.length : STAGES.findIndex((s) => s.key === stage);
   const lastMsg = messages[messages.length - 1];
-  const showDeploy = readyToActivate || stage === "ready" || Boolean(githubConnected);
+  const showDeploy = readyToActivate || stage === "ready";
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#111111] dark:bg-[#0A0A0A] dark:text-[#FAFAFA] transition-colors">
@@ -270,7 +265,7 @@ export function NewsletterChat() {
                   : "text-[#525252] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-[#FAFAFA] border-transparent"
               }`}
             >
-              Deploy to GitHub
+              Launch Briefing
             </button>
             <button
               type="button"
@@ -321,7 +316,7 @@ export function NewsletterChat() {
                 </>
               ) : (
                 <>
-                  <strong>Guided Mode:</strong> Set <code className="font-mono">GEMINI_API_KEY</code> in your environment for full conversational editing. You can still finish the survey and generate your repository below.
+                  <strong>Guided Mode:</strong> You can finish the survey and activate your daily briefing below.
                 </>
               )}
             </div>
@@ -387,20 +382,13 @@ export function NewsletterChat() {
               </div>
             )}
 
-          {/* GitHub Repository Provisioning Panel */}
+          {/* Passwordless Launch Panel */}
           {showDeploy && (
             <div ref={deployRef} className="mt-8">
-              <DeployRepoCard
+              <PasswordlessAuthCard
+                mode="subscribe"
                 profile={profile}
-                onUpdateEmail={(email) =>
-                  setProfile((prev) => ({
-                    ...prev,
-                    user: { ...prev.user, email },
-                  }))
-                }
-                onOpenPreview={openPreview}
-                onBeforeOAuthRedirect={persistDraft}
-                oauthError={githubError}
+                redirectTo="/dashboard"
               />
             </div>
           )}

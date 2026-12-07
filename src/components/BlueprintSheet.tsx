@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { MARKET_ASSETS } from "@/lib/catalog";
+import { MARKET_ASSETS, formatDeliverySchedule } from "@/lib/catalog";
 import type { NewsletterProfile } from "@/lib/types";
 
 interface BlueprintSheetProps {
@@ -185,7 +185,7 @@ export function BlueprintSheet({
             </div>
             <div>
               <strong className="text-[#111111] dark:text-[#FAFAFA]">Schedule:</strong>{" "}
-              {profile.delivery.weekdays_only ? "US trading days" : "Daily"} at {profile.delivery.time_et} ET
+              {formatDeliverySchedule(profile)}
             </div>
             <div>
               <strong className="text-[#111111] dark:text-[#FAFAFA]">Recipient:</strong>{" "}

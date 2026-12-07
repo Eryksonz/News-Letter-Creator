@@ -18,7 +18,7 @@ export function getOpeningMessage(): ChatMessage {
     id: "welcome-1",
     role: "assistant",
     content:
-      "Welcome! I'm your personal newsletter editor. In a few quick questions, I'll design a crisp, fact-checked daily briefing tailored to your exact topics, weightings, markets, and interests—then generate your very own private GitHub repository that emails you automatically every morning.\n\nFirst up: outside of general financial markets, what sectors or topics do you want to follow? (For example: Energy, Tech/AI, Healthcare, Defense, Consumer, Financial Services/Fintech, Real Estate, Industrials, Geopolitics, Crypto, Climate—or anything custom.)",
+      "Welcome! I'm your personal newsletter editor. In a few quick questions, I'll design a crisp, fact-checked daily briefing tailored to your exact topics, weightings, markets, and interests—delivered straight to your inbox on your schedule.\n\nFirst up: outside of general financial markets, what sectors or topics do you want to follow? (For example: Energy, Tech/AI, Healthcare, Defense, Consumer, Financial Services/Fintech, Real Estate, Industrials, Geopolitics, Crypto, Climate—or anything custom.)",
     quickReplies: [
       "Markets, Tech/AI & Energy",
       "Markets, Healthcare & Fintech",
@@ -59,8 +59,8 @@ INTERVIEW FLOW (adapt dynamically if they answer multiple things at once, and sk
      b) Any specific key entities, regions, companies, or trusted publications/keywords to track (store 3–6 crisp keywords in \`search_terms\` and 2–3 concrete editorial bullets in \`focus\`)?
      c) Should it be a weighted main topic in \`topics\` (rebalancing weights to sum to 1.0) or a compact high-bar corner item in \`misc_topics\` (omitted on quiet days)?
    - Only move from "custom_topic" to "delivery_contact" once you have concrete \`focus\` bullets, \`search_terms\`, and quality/exclusion criteria — OR if the user explicitly says "that's enough detail, move on".
-6. "delivery_contact": Target read length (e.g. 3, 5, or 8 min), weekday trading days vs daily, morning delivery time (ET), custom newsletter title, their name, and the email address where they want their daily briefing sent (mention they'll use this same email with their free Resend key when generating their GitHub repo).
-7. "ready": Once you have their topics + weights, market preferences, misc/sports & custom topic preferences, name, and valid email address, summarize their blueprint concisely and set readyToActivate=true! Tell them they can inspect their Blueprint or Email Preview above, tweak anything via chat, or use the "Create Your GitHub Newsletter" panel directly below to sign in with GitHub and deploy their repo.
+6. "delivery_contact": Target read length (e.g. 3, 5, or 8 min), weekdays vs daily, preferred local morning delivery time and timezone, custom newsletter title, their name, and the email address where they want their daily briefing sent.
+7. "ready": Once you have their topics + weights, market preferences, misc/sports & custom topic preferences, name, and valid email address, summarize their blueprint concisely and set readyToActivate=true! Tell them they can inspect their Blueprint or Email Preview above, tweak anything via chat, or confirm their email right below with a 6-digit code or magic link to activate daily delivery.
 
 CURRENT DRAFT PROFILE JSON:
 ${JSON.stringify(currentProfile, null, 2)}
@@ -314,7 +314,7 @@ function runFallbackTurn(
     }
     const normalized = normalizeProfile(next);
     return {
-      reply: `Last step: what is your first name and the email address where your daily briefing should be sent? You can also specify a custom title, read length (3, 5, or 8 min), or delivery time in ET.`,
+      reply: `Last step: what is your first name and the email address where your daily briefing should be sent? You can also specify a custom title, read length (3, 5, or 8 min), or preferred morning delivery time.`,
       quickReplies: [],
       stage: "delivery_contact",
       readyToActivate: false,
@@ -327,7 +327,7 @@ function runFallbackTurn(
   const ready = Boolean(normalized.user.email && normalized.user.email.includes("@"));
   return {
     reply: ready
-      ? `Your briefing blueprint is ready for ${normalized.user.name || "you"} (${normalized.user.email})! You can preview how the email will look, ask me to tweak any weightings or sections, or connect your GitHub account right below to generate your own automated newsletter repo.`
+      ? `Your briefing blueprint is ready for ${normalized.user.name || "you"} (${normalized.user.email})! You can preview how the email will look, ask me to tweak any weightings or sections, or confirm your email below to activate daily delivery.`
       : `Please drop the email address where you'd like your personalized newsletter sent (e.g., alex@example.com), plus your first name!`,
     quickReplies: ready ? ["Make it a 3-minute quick read", "Add Bitcoin to commodities"] : [],
     stage: ready ? "ready" : "delivery_contact",
@@ -611,7 +611,7 @@ export async function runChatTurn(
       }
 
       const replyMentionsLaunch =
-        /create your github newsletter|launch panel|sign in with github|ready to launch/i.test(
+        /confirm your email|activate daily delivery|launch panel|ready to launch/i.test(
           parsed.reply || ""
         );
       const isReady = Boolean(

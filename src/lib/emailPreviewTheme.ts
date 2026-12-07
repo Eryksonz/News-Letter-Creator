@@ -74,7 +74,7 @@ function rewriteDarkMediaBlocks(
 /**
  * Adapts a rendered newsletter HTML document for in-app iframe preview so it matches
  * the website's active theme rather than the OS `prefers-color-scheme`.
- * The original HTML remains untouched for copying, downloading, and sending via Resend.
+ * The original HTML remains untouched for copying, downloading, and email delivery.
  */
 export function applyPreviewTheme(html: string, theme: SiteTheme): string {
   if (!html) return html;

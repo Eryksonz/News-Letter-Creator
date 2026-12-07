@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Briefing Studio — Personalized Daily Newsletter",
   description:
-    "Configure a fact-checked daily markets, sector, and culture briefing and deploy it privately to your own GitHub account.",
+    "Configure a fact-checked daily markets, sector, and culture briefing delivered to your inbox on your schedule—passwordless sign-in, zero setup required.",
 };
 
 const THEME_INIT_SCRIPT = `

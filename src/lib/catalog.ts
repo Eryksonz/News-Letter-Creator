@@ -405,3 +405,46 @@ export function normalizeProfile(input: Partial<NewsletterProfile>): NewsletterP
 
   return merged;
 }
+
+export function formatDeliveryTime(time24: string | undefined): string {
+  const raw = (time24 || "08:00").trim();
+  const match = raw.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return raw;
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  if (Number.isNaN(hour24)) return raw;
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
+export function formatTimezoneShort(timezone: string | undefined): string {
+  const tz = (timezone || "America/New_York").trim();
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      timeZoneName: "short",
+    }).formatToParts(new Date());
+    const tzPart = parts.find((p) => p.type === "timeZoneName")?.value;
+    if (tzPart) return tzPart;
+  } catch {
+    // fallback below
+  }
+  return tz.replace(/_/g, " ");
+}
+
+export function formatDeliverySchedule(
+  profile: NewsletterProfile,
+  options?: { compact?: boolean }
+): string {
+  const timeLabel = formatDeliveryTime(
+    profile.delivery.time_local || profile.delivery.time_et
+  );
+  const tzLabel = formatTimezoneShort(profile.user.timezone);
+  if (options?.compact) {
+    const cadence = profile.delivery.weekdays_only ? "Weekdays" : "Daily";
+    return `${cadence} · ${timeLabel} ${tzLabel}`;
+  }
+  const cadence = profile.delivery.weekdays_only ? "weekdays" : "daily";
+  return `${cadence} at ${timeLabel} ${tzLabel}`;
+}

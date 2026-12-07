@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,7 +20,6 @@ import {
 } from "@/lib/catalog";
 import type { NewsletterProfile, SectionKey } from "@/lib/types";
 import { CustomTopicDesk } from "./CustomTopicDesk";
-import { DeployRepoCard } from "./DeployRepoCard";
 import { EmailPreviewModal } from "./EmailPreviewModal";
 import { PasswordlessAuthCard } from "./PasswordlessAuthCard";
 import { SiteFooter } from "./SiteFooter";
@@ -90,10 +88,6 @@ const SEGMENT_SHADES = [
 ];
 
 export function OnboardingWizard() {
-  const searchParams = useSearchParams();
-  const githubConnected = searchParams.get("githubConnected");
-  const githubError = searchParams.get("githubError");
-
   const [step, setStep] = useState<number>(1);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [maxVisitedStep, setMaxVisitedStep] = useState<number>(1);
@@ -106,7 +100,6 @@ export function OnboardingWizard() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [showSelfHost, setShowSelfHost] = useState(Boolean(githubConnected || githubError));
 
   useEffect(() => {
     try {
@@ -128,25 +121,19 @@ export function OnboardingWizard() {
     } catch {
       // ignore
     }
-    if (githubConnected || githubError) {
-      setStep(6);
-      setMaxVisitedStep(6);
-      setShowSelfHost(true);
-    } else {
-      try {
-        const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        if (detectedTz) {
-          setProfile((prev) => ({
-            ...prev,
-            user: { ...prev.user, timezone: prev.user.timezone || detectedTz },
-          }));
-        }
-      } catch {
-        // ignore
+    try {
+      const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (detectedTz) {
+        setProfile((prev) => ({
+          ...prev,
+          user: { ...prev.user, timezone: prev.user.timezone || detectedTz },
+        }));
       }
+    } catch {
+      // ignore
     }
     setHydrated(true);
-  }, [githubConnected, githubError]);
+  }, []);
 
   const persistDraft = useCallback(
     (overrideStep?: number) => {
@@ -446,18 +433,18 @@ export function OnboardingWizard() {
       </div>
 
       {/* Zero-noise Top Header */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md dark:bg-[#0A0A0A]/90">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-5">
+      <header className="sticky top-0 z-30 border-b border-transparent bg-white/90 backdrop-blur-md dark:bg-[#0A0A0A]/90">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <button
             type="button"
             onClick={() => goToStep(1)}
-            className="text-sm font-semibold tracking-tight text-[#111111] transition-opacity hover:opacity-75 dark:text-[#FAFAFA]"
+            className="shrink-0 whitespace-nowrap text-sm font-semibold tracking-tight text-[#111111] transition-opacity hover:opacity-75 dark:text-[#FAFAFA]"
           >
             Briefing Studio
           </button>
 
-          {/* Quiet Desktop Steps */}
-          <nav aria-label="Steps" className="hidden items-center gap-4 md:flex">
+          {/* Quiet Desktop Steps (shown on lg+ so mid-widths never crowd or wrap) */}
+          <nav aria-label="Steps" className="hidden shrink-0 items-center gap-3.5 lg:flex xl:gap-5">
             {STEPS.map((s) => {
               const isActive = s.id === step;
               const isDone = s.id < step;
@@ -468,7 +455,7 @@ export function OnboardingWizard() {
                   type="button"
                   disabled={!canClick}
                   onClick={() => canClick && goToStep(s.id)}
-                  className={`inline-flex items-center gap-1.5 text-xs transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs transition-colors ${
                     isActive
                       ? "font-medium text-[#111111] dark:text-[#FAFAFA]"
                       : isDone
@@ -477,7 +464,7 @@ export function OnboardingWizard() {
                   }`}
                 >
                   <span
-                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-all duration-200 ${
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-all duration-200 ${
                       isActive
                         ? "bg-[#E5E5E5] text-[#111111] dark:bg-white dark:text-[#0A0A0A]"
                         : isDone
@@ -493,16 +480,11 @@ export function OnboardingWizard() {
             })}
           </nav>
 
-          {/* Ghost Controls: Sign In + Dashboard + Preview + Theme Toggle */}
-          <div className="flex items-center gap-1">
-            <Link
-              href="/login"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
-            >
-              <span>Sign in</span>
-            </Link>
+          {/* Clean Right Controls: Dashboard + Preview + Sign In + Theme Toggle */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <Link
               href="/dashboard"
+              aria-label="Dashboard"
               onClick={() => {
                 persistDraft();
                 try {
@@ -514,20 +496,29 @@ export function OnboardingWizard() {
                   // ignore
                 }
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white sm:px-2.5"
             >
-              <LayoutDashboard className="h-3.5 w-3.5" />
-              <span>Dashboard</span>
+              <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Dashboard</span>
             </Link>
             <button
               type="button"
+              aria-label="Preview email"
               onClick={openPreview}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-medium text-[#737373] transition-all hover:bg-[#F5F5F5] hover:text-[#111111] active:scale-95 dark:text-[#A3A3A3] dark:hover:bg-[#1C1C1C] dark:hover:text-white sm:px-2.5"
             >
-              <Eye className="h-3.5 w-3.5" />
-              <span>Preview</span>
+              <Eye className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Preview</span>
             </button>
-            <ThemeToggle />
+            <Link
+              href="/login"
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full border border-[#E5E5E5] px-3 text-xs font-medium text-[#111111] transition-all hover:border-[#111111] hover:bg-[#111111] hover:text-white active:scale-95 dark:border-[#2A2A2A] dark:text-[#FAFAFA] dark:hover:border-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
+            >
+              Sign in
+            </Link>
+            <div className="shrink-0">
+              <ThemeToggle />
+            </div>
           </div>
         </div>
       </header>
@@ -542,7 +533,7 @@ export function OnboardingWizard() {
         >
           {/* Question */}
           <div className="space-y-1.5">
-            <p className="text-xs font-medium text-[#A3A3A3] dark:text-[#737373] tabular-nums md:hidden">
+            <p className="text-xs font-medium text-[#A3A3A3] dark:text-[#737373] tabular-nums lg:hidden">
               {step} / {STEPS.length}
             </p>
             <h1 className="font-serif text-3xl font-bold tracking-tight text-[#111111] dark:text-[#FAFAFA] sm:text-4xl">
@@ -920,131 +911,122 @@ export function OnboardingWizard() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {[
-                    { label: "Weekdays", weekdaysOnly: true },
-                    { label: "Every day", weekdaysOnly: false },
-                  ].map((opt) => {
-                    const active = profile.delivery.weekdays_only === opt.weekdaysOnly;
-                    return (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() =>
+                <div className="space-y-3 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
+                      Delivery schedule
+                    </span>
+                    <div className="inline-flex rounded-full bg-[#F4F4F4] p-0.5 dark:bg-[#171717]">
+                      {[
+                        { label: "Weekdays", weekdaysOnly: true },
+                        { label: "Every day", weekdaysOnly: false },
+                      ].map((opt) => {
+                        const active = profile.delivery.weekdays_only === opt.weekdaysOnly;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() =>
+                              setProfile((prev) => ({
+                                ...prev,
+                                delivery: { ...prev.delivery, weekdays_only: opt.weekdaysOnly },
+                              }))
+                            }
+                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-all ${
+                              active
+                                ? "bg-white text-[#111111] shadow-xs dark:bg-white dark:text-[#0A0A0A]"
+                                : "text-[#737373] hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
+                        Local time
+                      </label>
+                      <select
+                        value={
+                          DELIVERY_TIMES.some(
+                            (t) =>
+                              t.value ===
+                              (profile.delivery.time_local || profile.delivery.time_et)
+                          )
+                            ? profile.delivery.time_local || profile.delivery.time_et
+                            : "08:00"
+                        }
+                        onChange={(e) =>
                           setProfile((prev) => ({
                             ...prev,
-                            delivery: { ...prev.delivery, weekdays_only: opt.weekdaysOnly },
+                            delivery: {
+                              ...prev.delivery,
+                              time_et: e.target.value,
+                              time_local: e.target.value,
+                            },
                           }))
                         }
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all active:scale-[0.96] ${
-                          active
-                            ? "border-[#D4D4D4] bg-[#E5E5E5] text-[#111111] dark:border-white dark:bg-white dark:text-[#0A0A0A]"
-                            : "border-[#E5E5E5] text-[#525252] hover:border-[#A3A3A3] dark:border-[#262626] dark:text-[#A3A3A3]"
-                        }`}
+                        aria-label="Local delivery time"
+                        className={inputClass}
                       >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+                        {DELIVERY_TIMES.map((t) => (
+                          <option
+                            key={t.value}
+                            value={t.value}
+                            className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+                          >
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                  <select
-                    value={
-                      DELIVERY_TIMES.some(
-                        (t) => t.value === (profile.delivery.time_local || profile.delivery.time_et)
-                      )
-                        ? profile.delivery.time_local || profile.delivery.time_et
-                        : "08:00"
-                    }
-                    onChange={(e) =>
-                      setProfile((prev) => ({
-                        ...prev,
-                        delivery: {
-                          ...prev.delivery,
-                          time_et: e.target.value,
-                          time_local: e.target.value,
-                        },
-                      }))
-                    }
-                    aria-label="Local delivery time"
-                    className="h-8 rounded-full border border-[#E5E5E5] bg-transparent px-3 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none dark:border-[#262626] dark:text-[#FAFAFA] dark:focus:border-white"
-                  >
-                    {DELIVERY_TIMES.map((t) => (
-                      <option
-                        key={t.value}
-                        value={t.value}
-                        className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-[#737373] dark:text-[#A3A3A3]">
+                        Timezone
+                      </label>
+                      <select
+                        value={profile.user.timezone || "America/New_York"}
+                        onChange={(e) =>
+                          setProfile((prev) => ({
+                            ...prev,
+                            user: { ...prev.user, timezone: e.target.value },
+                          }))
+                        }
+                        aria-label="Timezone"
+                        className={inputClass}
                       >
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={profile.user.timezone || "America/New_York"}
-                    onChange={(e) =>
-                      setProfile((prev) => ({
-                        ...prev,
-                        user: { ...prev.user, timezone: e.target.value },
-                      }))
-                    }
-                    aria-label="Timezone"
-                    className="h-8 max-w-[180px] rounded-full border border-[#E5E5E5] bg-transparent px-3 text-xs font-medium text-[#111111] focus:border-[#111111] focus:outline-none dark:border-[#262626] dark:text-[#FAFAFA] dark:focus:border-white"
-                  >
-                    {Array.from(
-                      new Set([
-                        profile.user.timezone || "America/New_York",
-                        ...COMMON_TIMEZONES,
-                      ])
-                    ).map((tz) => (
-                      <option
-                        key={tz}
-                        value={tz}
-                        className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
-                      >
-                        {tz.replace("_", " ")}
-                      </option>
-                    ))}
-                  </select>
+                        {Array.from(
+                          new Set([
+                            profile.user.timezone || "America/New_York",
+                            ...COMMON_TIMEZONES,
+                          ])
+                        ).map((tz) => (
+                          <option
+                            key={tz}
+                            value={tz}
+                            className="bg-white text-[#111111] dark:bg-[#111111] dark:text-[#FAFAFA]"
+                          >
+                            {tz.replace(/_/g, " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Primary zero-external-login signup + double opt-in */}
+              {/* Passwordless email confirmation + double opt-in */}
               <PasswordlessAuthCard
                 mode="subscribe"
                 profile={profile}
                 hideEmailField
                 redirectTo="/dashboard"
               />
-
-              {/* Optional power-user self-host escape hatch */}
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowSelfHost((v) => !v)}
-                  className="text-[11px] text-[#737373] underline underline-offset-2 transition-colors hover:text-[#111111] dark:text-[#A3A3A3] dark:hover:text-white"
-                >
-                  {showSelfHost
-                    ? "Hide self-hosted GitHub option"
-                    : "Prefer to self-host on your own GitHub repo?"}
-                </button>
-                {showSelfHost && (
-                  <div className="mt-4">
-                    <DeployRepoCard
-                      profile={profile}
-                      hideEmailField
-                      onUpdateEmail={(email) =>
-                        setProfile((prev) => ({
-                          ...prev,
-                          user: { ...prev.user, email },
-                        }))
-                      }
-                      onOpenPreview={openPreview}
-                      onBeforeOAuthRedirect={() => persistDraft(6)}
-                      oauthError={githubError}
-                    />
-                  </div>
-                )}
-              </div>
             </div>
           )}
 

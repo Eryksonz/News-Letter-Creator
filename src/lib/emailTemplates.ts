@@ -1,4 +1,4 @@
-import { MARKET_ASSETS } from "./catalog";
+import { MARKET_ASSETS, formatDeliverySchedule } from "./catalog";
 import type { NewsletterProfile, StoryItem } from "./types";
 
 // Website-matched neutral monochrome palette (mirrors src/app/globals.css)
@@ -487,7 +487,7 @@ export function renderPreviewNewsletterHtml(
               ${miscHtml}
               ${moreHtml}
               <div class="txt-muted top-bdr" style="margin-top:26px;padding-top:12px;border-top:1px solid ${BORDER_HAIRLINE};font-size:11px;color:${INK_MUTED};">
-                Delivered ${profile.delivery.weekdays_only ? "on US trading days" : "daily"} at ${esc(profile.delivery.time_et)} ET.${manageFooter}
+                Delivered ${esc(formatDeliverySchedule(profile))}.${manageFooter}
               </div>
             </td>
           </tr>
@@ -555,7 +555,7 @@ export function renderWelcomeEmailHtml(
         </td></tr>
         <tr><td style="padding:20px 24px 26px 24px;">
           <p class="txt-body" style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:${INK_BODY};">
-            We've saved your personalized editorial profile. Starting on the next scheduled edition (${profile.delivery.weekdays_only ? "US trading days" : "daily"} around ${esc(profile.delivery.time_et)} ET), your custom newsletter will arrive right here in your inbox.
+            We've saved your personalized editorial profile. Starting on the next scheduled edition (${esc(formatDeliverySchedule(profile))}), your custom newsletter will arrive right here in your inbox.
           </p>
           ${sectionHeading("Your Topic Weightings", 16)}
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:14px;">
