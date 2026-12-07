@@ -143,96 +143,121 @@ interface RawFeedEntry {
 
 const TOPIC_FEEDS: Record<string, Omit<FeedSpec, "topic" | "category">[]> = {
   Markets: [
+    { name: "Financial Times", url: "https://www.ft.com/markets?format=rss", tier: 1, regionHint: "GLOBAL" },
+    { name: "Bloomberg Markets", url: "https://feeds.bloomberg.com/markets/news.rss", tier: 1, regionHint: "US" },
+    { name: "The Economist", url: "https://www.economist.com/finance-and-economics/rss.xml", tier: 1, regionHint: "GLOBAL" },
     { name: "CNBC Top News", url: "https://www.cnbc.com/id/100003114/device/rss/rss.html", tier: 1, regionHint: "US" },
-    { name: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", tier: 1, regionHint: "US" },
     { name: "WSJ Markets", url: "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", tier: 1, regionHint: "US" },
     { name: "BBC Business", url: "https://feeds.bbci.co.uk/news/business/rss.xml", tier: 1, regionHint: "GLOBAL" },
+    {
+      name: "Reuters Markets",
+      url: "https://news.google.com/rss/search?q=site%3Areuters.com+(markets+OR+stocks+OR+Fed+OR+yields+OR+earnings)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+      tier: 1,
+      regionHint: "US",
+    },
   ],
   Energy: [
+    { name: "Financial Times", url: "https://www.ft.com/energy?format=rss", tier: 1, regionHint: "GLOBAL" },
     { name: "CNBC Energy", url: "https://www.cnbc.com/id/19836768/device/rss/rss.html", tier: 1, regionHint: "US" },
     { name: "EIA Today in Energy", url: "https://www.eia.gov/rss/todayinenergy.xml", tier: 1, regionHint: "US" },
     { name: "Utility Dive", url: "https://www.utilitydive.com/feeds/news/", tier: 2, regionHint: "US" },
     {
       name: "Energy & Oil (Vetted)",
-      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)+energy+OR+oil+OR+LNG+when%3A2d&hl=en-US&gl=US&ceid=US:en",
-      tier: 2,
+      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com)+energy+OR+oil+OR+LNG+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+      tier: 1,
       regionHint: "GLOBAL",
     },
   ],
   "Tech/AI": [
+    { name: "Financial Times", url: "https://www.ft.com/technology?format=rss", tier: 1, regionHint: "GLOBAL" },
+    { name: "Bloomberg Tech", url: "https://feeds.bloomberg.com/technology/news.rss", tier: 1, regionHint: "US" },
     { name: "CNBC Technology", url: "https://www.cnbc.com/id/19854910/device/rss/rss.html", tier: 1, regionHint: "US" },
     { name: "TechCrunch", url: "https://techcrunch.com/feed/", tier: 2, regionHint: "US" },
     { name: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/index", tier: 2, regionHint: "US" },
     { name: "MIT Technology Review", url: "https://www.technologyreview.com/feed/", tier: 2, regionHint: "GLOBAL" },
   ],
   Healthcare: [
-    { name: "CNBC Health", url: "https://www.cnbc.com/id/10000108/device/rss/rss.html", tier: 1, regionHint: "US" },
+    { name: "Financial Times", url: "https://www.ft.com/health?format=rss", tier: 1, regionHint: "GLOBAL" },
     { name: "STAT News", url: "https://www.statnews.com/feed/", tier: 1, regionHint: "US" },
+    { name: "CNBC Health", url: "https://www.cnbc.com/id/10000108/device/rss/rss.html", tier: 1, regionHint: "US" },
     { name: "Healthcare Dive", url: "https://www.healthcaredive.com/feeds/news/", tier: 2, regionHint: "US" },
   ],
   Defense: [
+    { name: "Financial Times", url: "https://www.ft.com/aerospace-defence?format=rss", tier: 1, regionHint: "GLOBAL" },
     { name: "Defense One", url: "https://www.defenseone.com/rss/all/", tier: 2, regionHint: "US" },
     { name: "Breaking Defense", url: "https://breakingdefense.com/feed/", tier: 2, regionHint: "GLOBAL" },
     {
       name: "Defense & Aerospace",
-      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)+defense+OR+Pentagon+OR+aerospace+when%3A2d&hl=en-US&gl=US&ceid=US:en",
-      tier: 2,
+      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Aft.com)+defense+OR+Pentagon+OR+aerospace+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+      tier: 1,
       regionHint: "GLOBAL",
     },
   ],
   Consumer: [
+    { name: "Financial Times", url: "https://www.ft.com/retail-consumer?format=rss", tier: 1, regionHint: "GLOBAL" },
+    { name: "The Economist", url: "https://www.economist.com/business/rss.xml", tier: 1, regionHint: "GLOBAL" },
     { name: "CNBC Retail", url: "https://www.cnbc.com/id/10000116/device/rss/rss.html", tier: 1, regionHint: "US" },
     { name: "Retail Dive", url: "https://www.retaildive.com/feeds/news/", tier: 2, regionHint: "US" },
     { name: "Food Dive", url: "https://www.fooddive.com/feeds/news/", tier: 2, regionHint: "US" },
   ],
   "Financial Services/Fintech": [
+    { name: "Financial Times", url: "https://www.ft.com/financials?format=rss", tier: 1, regionHint: "GLOBAL" },
+    { name: "Bloomberg Markets", url: "https://feeds.bloomberg.com/markets/news.rss", tier: 1, regionHint: "US" },
     { name: "CNBC Finance", url: "https://www.cnbc.com/id/10000664/device/rss/rss.html", tier: 1, regionHint: "US" },
     { name: "Banking Dive", url: "https://www.bankingdive.com/feeds/news/", tier: 2, regionHint: "US" },
     { name: "Payments Dive", url: "https://www.paymentsdive.com/feeds/news/", tier: 2, regionHint: "US" },
   ],
   "Real Estate": [
+    { name: "Financial Times", url: "https://www.ft.com/property-sector?format=rss", tier: 1, regionHint: "GLOBAL" },
     { name: "CNBC Real Estate", url: "https://www.cnbc.com/id/10000115/device/rss/rss.html", tier: 1, regionHint: "US" },
     {
       name: "Real Estate & REITs",
-      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)+(%22real+estate%22+OR+housing+OR+mortgage+OR+REIT)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
-      tier: 2,
+      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Aft.com)+(%22real+estate%22+OR+housing+OR+mortgage+OR+REIT)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+      tier: 1,
       regionHint: "US",
     },
   ],
   Industrials: [
+    { name: "Financial Times", url: "https://www.ft.com/industrials?format=rss", tier: 1, regionHint: "GLOBAL" },
+    { name: "Bloomberg Industries", url: "https://feeds.bloomberg.com/industries/news.rss", tier: 1, regionHint: "US" },
     { name: "Supply Chain Dive", url: "https://www.supplychaindive.com/feeds/news/", tier: 2, regionHint: "GLOBAL" },
     { name: "Manufacturing Dive", url: "https://www.manufacturingdive.com/feeds/news/", tier: 2, regionHint: "US" },
     {
       name: "Industrials & Autos",
-      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)+(manufacturing+OR+Boeing+OR+Airbus+OR+freight)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
-      tier: 2,
+      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Aft.com)+(manufacturing+OR+Boeing+OR+Airbus+OR+freight)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+      tier: 1,
       regionHint: "GLOBAL",
     },
   ],
   Geopolitics: [
+    { name: "Financial Times", url: "https://www.ft.com/world?format=rss", tier: 1, regionHint: "GLOBAL" },
+    { name: "Bloomberg Politics", url: "https://feeds.bloomberg.com/politics/news.rss", tier: 1, regionHint: "US" },
     { name: "BBC World", url: "https://feeds.bbci.co.uk/news/world/rss.xml", tier: 1, regionHint: "GLOBAL" },
+    { name: "The Economist", url: "https://www.economist.com/finance-and-economics/rss.xml", tier: 1, regionHint: "GLOBAL" },
     {
       name: "Global Trade & Policy",
-      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com)+(tariffs+OR+sanctions+OR+geopolitics+OR+trade)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
-      tier: 2,
+      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Aft.com+OR+site%3Abloomberg.com)+(tariffs+OR+sanctions+OR+geopolitics+OR+trade)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+      tier: 1,
       regionHint: "GLOBAL",
     },
   ],
   Crypto: [
     { name: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/", tier: 2, regionHint: "GLOBAL" },
+    { name: "Financial Times", url: "https://www.ft.com/markets?format=rss", tier: 1, regionHint: "GLOBAL" },
     {
       name: "Institutional Crypto",
-      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Acnbc.com)+(bitcoin+OR+crypto+OR+ethereum+OR+stablecoin)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
-      tier: 2,
+      url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Aft.com+OR+site%3Acnbc.com)+(bitcoin+OR+crypto+OR+ethereum+OR+stablecoin)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
+      tier: 1,
       regionHint: "GLOBAL",
     },
   ],
   "Climate/Renewables": [
+    { name: "Financial Times", url: "https://www.ft.com/climate-capital?format=rss", tier: 1, regionHint: "GLOBAL" },
     { name: "Canary Media", url: "https://www.canarymedia.com/rss.rss", tier: 2, regionHint: "US" },
     {
       name: "Clean Energy & Grid",
       url: "https://news.google.com/rss/search?q=(site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Aft.com)+(solar+OR+nuclear+OR+battery+OR+renewable+OR+grid)+when%3A2d&hl=en-US&gl=US&ceid=US:en",
-      tier: 2,
+      tier: 1,
       regionHint: "GLOBAL",
     },
   ],
@@ -381,10 +406,10 @@ async function fetchFeed(spec: FeedSpec): Promise<RawFeedEntry[]> {
   try {
     const res = await fetch(spec.url, {
       headers: {
-        "User-Agent": "BriefingStudio/1.0 (+https://briefing-studio.local)",
+        "User-Agent": "Mozilla/5.0 (compatible; BriefingStudio/1.0; +https://briefingstudio.online)",
         Accept: "application/rss+xml, application/xml, text/xml, application/atom+xml, */*",
       },
-      signal: AbortSignal.timeout(4200),
+      signal: AbortSignal.timeout(4800),
       cache: "no-store",
     });
     if (!res.ok) return [];
@@ -395,6 +420,27 @@ async function fetchFeed(spec: FeedSpec): Promise<RawFeedEntry[]> {
   } catch {
     return [];
   }
+}
+
+function normalizePublisherFamily(source: string): string {
+  const s = (source || "").toLowerCase().trim();
+  if (!s) return "other";
+  if (s.includes("wall street journal") || s.includes("wsj") || s.includes("marketwatch") || s.includes("barron")) {
+    return "wsj";
+  }
+  if (s.includes("financial times") || s === "ft" || s.startsWith("ft ")) {
+    return "ft";
+  }
+  if (s.includes("bloomberg")) return "bloomberg";
+  if (s.includes("reuters")) return "reuters";
+  if (s.includes("economist")) return "economist";
+  if (s.includes("cnbc")) return "cnbc";
+  if (s.includes("bbc")) return "bbc";
+  if (s.includes("techcrunch")) return "techcrunch";
+  if (s.includes("ars technica")) return "arstechnica";
+  if (s.includes("stat news") || s === "stat") return "stat";
+  if (s.includes("dive")) return s.split(" ")[0] + "-dive";
+  return s.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "other";
 }
 
 function buildFeedsForProfile(profile: NewsletterProfile): FeedSpec[] {
@@ -410,8 +456,8 @@ function buildFeedsForProfile(profile: NewsletterProfile): FeedSpec[] {
   for (const topic of profile.topics) {
     const known = TOPIC_FEEDS[topic.name];
     if (known && known.length > 0) {
-      // Pick up to 3 feeds per topic for snappy dashboard load
-      for (const f of known.slice(0, 3)) {
+      // Fetch up to 6 diverse feeds per topic concurrently (FT, Bloomberg, Economist, Reuters, CNBC, WSJ, trade press)
+      for (const f of known.slice(0, 6)) {
         addSpec({ ...f, topic: topic.name, category: "core" });
       }
     } else {
@@ -901,7 +947,7 @@ async function curateAndAnalyzeWithGemini(
       continue;
     }
 
-    const cacheKey = `${item.id}:${ignoreSig}`;
+    const cacheKey = `v2:${item.id}:${ignoreSig}`;
     const hit = ENRICHMENT_CACHE.get(cacheKey);
     if (hit && now - hit.fetchedAt < ENRICHMENT_TTL_MS) {
       results.set(item.id, hit);
@@ -919,7 +965,7 @@ async function curateAndAnalyzeWithGemini(
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const batch = uncached.slice(0, 26);
+  const batch = uncached.slice(0, 22);
 
   const topicsDesc = profile.topics
     .map(
@@ -936,7 +982,7 @@ async function curateAndAnalyzeWithGemini(
     )
     .join("\n\n");
 
-  const systemInstruction = `You are a strict FT / Wall Street Journal managing editor curating a personalized executive briefing and "More Stories" feed.
+  const systemInstruction = `You are a strict Financial Times / Wall Street Journal managing editor curating a personalized executive briefing and "More Stories" feed.
 
 YOUR TWO JOBS FOR EACH CANDIDATE STORY:
 1. RUTHLESSLY FILTER OUT SLOP (set keep=false, qualityScore<=4):
@@ -948,9 +994,14 @@ YOUR TWO JOBS FOR EACH CANDIDATE STORY:
 ${ignoreDesc || "- pop culture gossip, unsourced rumors, routine gadget reviews"}
    - KEEP ONLY substantive, factual reporting on real events, deals, earnings, policy, infrastructure, research, regulation, or meaningful industry shifts (qualityScore 6-10).
 
-2. ADD CRISP EDITORIAL INSIGHT (for every kept story):
-   - cleanSummary: 1-2 neutral, factual sentences summarizing what happened based STRICTLY on the Title and Snippet (never invent numbers, dates, or quotes not in the input).
-   - insight: 1-2 tight sentences of slight analytical insight ("why it matters" — strategic implication, market mechanism, or second-order knock-on effect). Be concrete, sharp, and grounded in the story's facts. No generic filler like "This is an important development to watch."
+2. WRITE A CRISP SUMMARY AND AN IN-DEPTH TAKEAWAY (for every kept story):
+   - cleanSummary: 2 neutral, fact-dense sentences summarizing what happened based STRICTLY on the Title and Snippet (never invent numbers, dates, or quotes not in the input).
+   - insight: 4 thorough, plain-English analytical sentences (3 to 5 sentences, aiming squarely for 4) that read like an FT Lex or institutional desk note:
+     (1) explain the underlying structural driver or catalyst behind the move,
+     (2) unpack the business, financial, or market mechanism (margins, pricing power, capital allocation, balance sheets, or regulatory leverage),
+     (3) place it in broader sector or macro context (how competitors, peers, or policymakers are positioned), and
+     (4) spell out concrete second-order knock-on effects or what signals to watch next.
+     Ground every claim in the story's facts with ZERO invented numbers and ZERO generic filler like "This is an important development to watch."
 
 READER'S ACTIVE TOPICS:
 ${topicsDesc}`;
@@ -1013,7 +1064,7 @@ ${topicsDesc}`;
           cleanSummary: row.cleanSummary?.trim() || undefined,
           insight: row.insight?.trim() || undefined,
         };
-        ENRICHMENT_CACHE.set(`${story.id}:${ignoreSig}`, entry);
+        ENRICHMENT_CACHE.set(`v2:${story.id}:${ignoreSig}`, entry);
         results.set(story.id, entry);
       }
 
@@ -1192,14 +1243,38 @@ export async function getPersonalizedStories(
     return Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
   });
 
-  // Select top balanced candidate pool (~26 stories) for Layer 2 AI Editorial Gatekeeper & Insight
+  // Select top balanced candidate pool (~22 stories) for Layer 2 AI Editorial Gatekeeper & In-Depth Takeaway
+  // Enforce publisher diversity so no single outlet (e.g., WSJ) floods the candidate pool
   const poolForAi: StoryItem[] = [];
   const poolIds = new Set<string>();
-  const perTopicQuota = Math.max(5, Math.ceil(26 / Math.max(1, profile.topics.length)));
+  const perTopicQuota = Math.max(5, Math.ceil(22 / Math.max(1, profile.topics.length)));
   const topicPoolCount = new Map<string, number>();
+  const poolPubCount = new Map<string, number>();
+  const poolTopicPubCount = new Map<string, number>();
 
+  // Pass 1: diverse publishers (max 2 per publisher per topic, max 4 per publisher overall)
   for (const item of preFilteredItems) {
-    if (poolForAi.length >= 26) break;
+    if (poolForAi.length >= 22) break;
+    const key = item.topic.toLowerCase();
+    const pub = normalizePublisherFamily(item.source);
+    const tpKey = `${key}:${pub}`;
+    const cur = topicPoolCount.get(key) || 0;
+    if (
+      cur < perTopicQuota &&
+      (poolPubCount.get(pub) || 0) < 4 &&
+      (poolTopicPubCount.get(tpKey) || 0) < 2
+    ) {
+      poolForAi.push(item);
+      poolIds.add(item.id);
+      topicPoolCount.set(key, cur + 1);
+      poolPubCount.set(pub, (poolPubCount.get(pub) || 0) + 1);
+      poolTopicPubCount.set(tpKey, (poolTopicPubCount.get(tpKey) || 0) + 1);
+    }
+  }
+  // Pass 2: fill any remaining topic quota if unique publishers ran out
+  for (const item of preFilteredItems) {
+    if (poolForAi.length >= 22) break;
+    if (poolIds.has(item.id)) continue;
     const key = item.topic.toLowerCase();
     const cur = topicPoolCount.get(key) || 0;
     if (cur < perTopicQuota) {
@@ -1208,8 +1283,9 @@ export async function getPersonalizedStories(
       topicPoolCount.set(key, cur + 1);
     }
   }
+  // Pass 3: top up to 22 overall
   for (const item of preFilteredItems) {
-    if (poolForAi.length >= 26) break;
+    if (poolForAi.length >= 22) break;
     if (!poolIds.has(item.id)) {
       poolForAi.push(item);
       poolIds.add(item.id);
@@ -1252,38 +1328,59 @@ export async function getPersonalizedStories(
     return Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
   });
 
-  // Allocate core edition stories strictly respecting topic weights & max stories
+  // Allocate core edition stories strictly respecting topic weights, max stories, AND publisher diversity
   const maxStories = Math.min(8, Math.max(2, profile.format.stories.max || 5));
   const coreCandidates = scoredItems.filter((s) => s.category === "core" || s.category === "custom");
   const sortedTopics = [...profile.topics].sort((a, b) => b.weight - a.weight);
 
   const editionStories: StoryItem[] = [];
   const usedIds = new Set<string>();
+  const editionPubCount = new Map<string, number>();
+  const topicTaken = new Map<string, number>();
 
   const slotTargets = sortedTopics.map((t) => ({
     name: t.name,
     slots: Math.max(1, Math.round(t.weight * maxStories)),
   }));
 
-  for (const target of slotTargets) {
-    let taken = 0;
-    for (const story of coreCandidates) {
-      if (editionStories.length >= maxStories) break;
-      if (taken >= target.slots) break;
-      if (usedIds.has(story.id)) continue;
-      if (story.topic.toLowerCase() === target.name.toLowerCase()) {
-        editionStories.push(story);
-        usedIds.add(story.id);
-        taken += 1;
-      }
-    }
-  }
+  const canTakeForEdition = (story: StoryItem, maxPerPub: number): boolean => {
+    if (usedIds.has(story.id)) return false;
+    const pub = normalizePublisherFamily(story.source);
+    return (editionPubCount.get(pub) || 0) < maxPerPub;
+  };
 
-  for (const story of coreCandidates) {
-    if (editionStories.length >= maxStories) break;
-    if (usedIds.has(story.id)) continue;
+  const addEditionStory = (story: StoryItem) => {
+    const pub = normalizePublisherFamily(story.source);
     editionStories.push(story);
     usedIds.add(story.id);
+    editionPubCount.set(pub, (editionPubCount.get(pub) || 0) + 1);
+    const tKey = story.topic.toLowerCase();
+    topicTaken.set(tKey, (topicTaken.get(tKey) || 0) + 1);
+  };
+
+  // Pass 1: fill topic slots preferring unique publishers (max 1 story per publication in the edition)
+  for (const maxPerPub of [1, 2, 99]) {
+    for (const target of slotTargets) {
+      const tKey = target.name.toLowerCase();
+      for (const story of coreCandidates) {
+        if (editionStories.length >= maxStories) break;
+        if ((topicTaken.get(tKey) || 0) >= target.slots) break;
+        if (story.topic.toLowerCase() !== tKey) continue;
+        if (!canTakeForEdition(story, maxPerPub)) continue;
+        addEditionStory(story);
+      }
+    }
+    if (editionStories.length >= maxStories) break;
+  }
+
+  // Backfill any remaining edition slots, still preferring unique publishers first
+  for (const maxPerPub of [1, 2, 99]) {
+    for (const story of coreCandidates) {
+      if (editionStories.length >= maxStories) break;
+      if (!canTakeForEdition(story, maxPerPub)) continue;
+      addEditionStory(story);
+    }
+    if (editionStories.length >= maxStories) break;
   }
 
   // Misc & sports stories for the edition's culture/sports sections
@@ -1291,7 +1388,7 @@ export async function getPersonalizedStories(
     .filter((s) => s.category === "misc" || s.category === "sports")
     .slice(0, 6);
 
-  // More Stories For You: high-signal vetted stories only (capped at 16 for quality over quantity)
+  // More Stories For You: high-signal vetted stories only (capped at 16, publisher-balanced)
   const remaining = scoredItems.filter((s) => !usedIds.has(s.id));
   const byTopic = new Map<string, StoryItem[]>();
   for (const item of remaining) {
@@ -1302,6 +1399,7 @@ export async function getPersonalizedStories(
   }
 
   const moreStories: StoryItem[] = [];
+  const morePubCount = new Map<string, number>();
   const topicOrder = [
     ...sortedTopics.map((t) => t.name),
     ...profile.misc_topics.map((m) => m.name),
@@ -1318,9 +1416,16 @@ export async function getPersonalizedStories(
       const tMeta = topicMeta.get(key.toLowerCase());
       const takeCount = tMeta && tMeta.weight >= 0.4 && round < 2 ? 2 : 1;
       for (let i = 0; i < takeCount && list.length > 0 && moreStories.length < 16; i++) {
-        const next = list.shift();
+        // Prefer an outlet that hasn't hit 3 stories in More Stories yet
+        let pickIdx = list.findIndex(
+          (cand) => (morePubCount.get(normalizePublisherFamily(cand.source)) || 0) < 3
+        );
+        if (pickIdx === -1) pickIdx = 0;
+        const [next] = list.splice(pickIdx, 1);
         if (next) {
+          const pub = normalizePublisherFamily(next.source);
           moreStories.push(next);
+          morePubCount.set(pub, (morePubCount.get(pub) || 0) + 1);
           addedInRound += 1;
         }
       }

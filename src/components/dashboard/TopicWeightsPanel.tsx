@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, Plus, X } from "lucide-react";
-import { TOPIC_CATALOG, normalizeProfile } from "@/lib/catalog";
+import {
+  TOPIC_CATALOG,
+  getExactTopicPercentages,
+  normalizeProfile,
+  rebalanceTopicPercentages,
+} from "@/lib/catalog";
 import type { NewsletterProfile } from "@/lib/types";
 import { CustomTopicDesk } from "@/components/CustomTopicDesk";
 
@@ -38,8 +43,9 @@ export function TopicWeightsPanel({
   const [ignoreInput, setIgnoreInput] = useState("");
   const [showCustomDesk, setShowCustomDesk] = useState(false);
 
-  const getSliderValue = (topicName: string, fallbackWeight: number) =>
-    sliderValues[topicName] ?? Math.round(fallbackWeight * 100);
+  const exactPercentages = getExactTopicPercentages(profile.topics);
+  const getSliderValue = (topicName: string) =>
+    sliderValues[topicName] ?? exactPercentages[topicName] ?? 0;
 
   const commitSliderWeights = useCallback(
     (nextSliders: Record<string, number>) => {
@@ -76,30 +82,27 @@ export function TopicWeightsPanel({
   }, [topicNamesKey]);
 
   const updateTopicWeight = (topicName: string, targetPct: number) => {
-    const val = Math.min(100, Math.max(0, Math.round(targetPct)));
+    const topicNames = profile.topics.map((t) => t.name);
     setSliderValues((prev) => {
-      const next: Record<string, number> = { ...prev };
-      for (const t of profile.topics) {
-        if (next[t.name] === undefined) {
-          next[t.name] = Math.round(t.weight * 100);
-        }
-      }
-      next[topicName] = val;
-      return next;
+      const base =
+        Object.keys(prev).length === topicNames.length &&
+        topicNames.every((n) => prev[n] !== undefined)
+          ? prev
+          : getExactTopicPercentages(profile.topics);
+      return rebalanceTopicPercentages(base, topicNames, topicName, targetPct);
     });
   };
 
   const resetEqualWeights = () => {
-    const equalPct = Math.round(100 / Math.max(1, profile.topics.length));
-    const nextSliders: Record<string, number> = {};
-    for (const t of profile.topics) nextSliders[t.name] = equalPct;
+    const equal = 1 / Math.max(1, profile.topics.length);
+    const equalTopics = profile.topics.map((t) => ({ ...t, weight: equal }));
+    const nextSliders = getExactTopicPercentages(equalTopics);
     setIsDraggingSlider(false);
     setSliderValues(nextSliders);
-    const equal = 1 / profile.topics.length;
     onChangeProfile(
       normalizeProfile({
         ...profile,
-        topics: profile.topics.map((t) => ({ ...t, weight: equal })),
+        topics: equalTopics,
       })
     );
   };
@@ -308,11 +311,8 @@ export function TopicWeightsPanel({
         {profile.topics.length > 1 && (
           <div className="flex h-2 w-full gap-1 overflow-hidden rounded-full">
             {profile.topics.map((topic, idx) => {
-              const rawVal = getSliderValue(topic.name, topic.weight);
-              const allZero = profile.topics.every(
-                (t) => getSliderValue(t.name, t.weight) === 0
-              );
-              const flexVal = allZero ? 1 : Math.max(0.001, rawVal);
+              const rawVal = getSliderValue(topic.name);
+              const flexVal = Math.max(0.001, rawVal);
               return (
                 <div
                   key={topic.name}
@@ -329,7 +329,7 @@ export function TopicWeightsPanel({
 
         <div className="space-y-6 pt-1">
           {profile.topics.map((topic, idx) => {
-            const sliderPct = getSliderValue(topic.name, topic.weight);
+            const sliderPct = getSliderValue(topic.name);
             const isExpanded = expandedTopic === topic.name;
 
             return (

@@ -16,7 +16,9 @@ import {
   MISC_CATALOG,
   TOPIC_CATALOG,
   createDefaultProfile,
+  getExactTopicPercentages,
   normalizeProfile,
+  rebalanceTopicPercentages,
 } from "@/lib/catalog";
 import type { NewsletterProfile, SectionKey } from "@/lib/types";
 import { CustomTopicDesk } from "./CustomTopicDesk";
@@ -205,6 +207,7 @@ export function OnboardingWizard() {
   }, [profile]);
 
   const toggleTopic = (topicName: string) => {
+    setSliderValues({});
     setProfile((prev) => {
       const exists = prev.topics.some((t) => t.name === topicName);
       if (exists) {
@@ -230,8 +233,9 @@ export function OnboardingWizard() {
     });
   };
 
-  const getSliderValue = (topicName: string, fallbackWeight: number) =>
-    sliderValues[topicName] ?? Math.round(fallbackWeight * 100);
+  const exactPercentages = getExactTopicPercentages(profile.topics);
+  const getSliderValue = (topicName: string) =>
+    sliderValues[topicName] ?? exactPercentages[topicName] ?? 0;
 
   const commitSliderWeights = useCallback((nextSliders: Record<string, number>) => {
     setProfile((prev) => {
@@ -253,16 +257,14 @@ export function OnboardingWizard() {
   }, []);
 
   const updateTopicWeight = (topicName: string, targetPct: number) => {
-    const val = Math.min(100, Math.max(0, Math.round(targetPct)));
+    const topicNames = profile.topics.map((t) => t.name);
     setSliderValues((prev) => {
-      const next: Record<string, number> = { ...prev };
-      for (const t of profile.topics) {
-        if (next[t.name] === undefined) {
-          next[t.name] = Math.round(t.weight * 100);
-        }
-      }
-      next[topicName] = val;
-      return next;
+      const base =
+        Object.keys(prev).length === topicNames.length &&
+        topicNames.every((n) => prev[n] !== undefined)
+          ? prev
+          : getExactTopicPercentages(profile.topics);
+      return rebalanceTopicPercentages(base, topicNames, topicName, targetPct);
     });
   };
 
@@ -274,20 +276,19 @@ export function OnboardingWizard() {
   }, [sliderValues, isDraggingSlider, commitSliderWeights]);
 
   const resetEqualWeights = () => {
-    const equalPct = Math.round(100 / Math.max(1, profile.topics.length));
-    const nextSliders: Record<string, number> = {};
-    for (const t of profile.topics) {
-      nextSliders[t.name] = equalPct;
-    }
+    const equalTopics = profile.topics.map((t) => ({
+      ...t,
+      weight: 1 / Math.max(1, profile.topics.length),
+    }));
+    const nextSliders = getExactTopicPercentages(equalTopics);
     setIsDraggingSlider(false);
     setSliderValues(nextSliders);
-    setProfile((prev) => {
-      const equal = 1 / prev.topics.length;
-      return normalizeProfile({
+    setProfile((prev) =>
+      normalizeProfile({
         ...prev,
-        topics: prev.topics.map((t) => ({ ...t, weight: equal })),
-      });
-    });
+        topics: prev.topics.map((t) => ({ ...t, weight: 1 / prev.topics.length })),
+      })
+    );
   };
 
   const setUsShare = (usDecimal: number) => {
@@ -393,8 +394,8 @@ export function OnboardingWizard() {
   const weightsAreUnequal =
     profile.topics.length > 1 &&
     profile.topics.some((t) => {
-      const val = getSliderValue(t.name, t.weight);
-      const firstVal = getSliderValue(profile.topics[0].name, profile.topics[0].weight);
+      const val = getSliderValue(t.name);
+      const firstVal = getSliderValue(profile.topics[0].name);
       return Math.abs(val - firstVal) > 1;
     });
 
@@ -585,11 +586,8 @@ export function OnboardingWizard() {
                 {profile.topics.length > 1 && (
                   <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full">
                     {profile.topics.map((topic, idx) => {
-                      const rawVal = getSliderValue(topic.name, topic.weight);
-                      const allZero = profile.topics.every(
-                        (t) => getSliderValue(t.name, t.weight) === 0
-                      );
-                      const flexVal = allZero ? 1 : Math.max(0.001, rawVal);
+                      const rawVal = getSliderValue(topic.name);
+                      const flexVal = Math.max(0.001, rawVal);
                       return (
                         <div
                           key={topic.name}
@@ -606,7 +604,7 @@ export function OnboardingWizard() {
 
                 <div className="space-y-4 pt-1">
                   {profile.topics.map((topic, idx) => {
-                    const sliderPct = getSliderValue(topic.name, topic.weight);
+                    const sliderPct = getSliderValue(topic.name);
                     return (
                       <div key={topic.name} className="space-y-1.5">
                         <div className="flex items-center justify-between text-sm">

@@ -448,3 +448,89 @@ export function formatDeliverySchedule(
   const cadence = profile.delivery.weekdays_only ? "weekdays" : "daily";
   return `${cadence} at ${timeLabel} ${tzLabel}`;
 }
+
+/**
+ * Convert decimal topic weights into integer percentages that ALWAYS sum to 100
+ * using largest-remainder rounding.
+ */
+export function getExactTopicPercentages(
+  topics: Array<{ name: string; weight: number }>
+): Record<string, number> {
+  const n = topics.length;
+  if (n === 0) return {};
+  if (n === 1) return { [topics[0].name]: 100 };
+
+  const totalWeight = topics.reduce((acc, t) => acc + Math.max(0, t.weight || 0), 0);
+  const exact = topics.map((t) => ({
+    name: t.name,
+    raw: totalWeight > 0 ? (Math.max(0, t.weight || 0) / totalWeight) * 100 : 100 / n,
+  }));
+
+  const floored = exact.map((e) => ({
+    name: e.name,
+    val: Math.floor(e.raw),
+    rem: e.raw - Math.floor(e.raw),
+  }));
+
+  let remainder = 100 - floored.reduce((acc, f) => acc + f.val, 0);
+  const byRem = [...floored].sort((a, b) => b.rem - a.rem);
+  for (let i = 0; i < remainder; i++) {
+    byRem[i % byRem.length].val += 1;
+  }
+
+  const out: Record<string, number> = {};
+  for (const f of floored) out[f.name] = f.val;
+  return out;
+}
+
+/**
+ * Rebalance all topic percentages in real time when one slider moves so the
+ * integer percentages ALWAYS sum to exactly 100% (each selected topic stays >= 5%).
+ */
+export function rebalanceTopicPercentages(
+  current: Record<string, number>,
+  topicNames: string[],
+  changedTopic: string,
+  targetPct: number
+): Record<string, number> {
+  const n = topicNames.length;
+  if (n === 0) return {};
+  if (n === 1) return { [topicNames[0]]: 100 };
+
+  const minPct = Math.min(5, Math.floor(100 / n));
+  const maxPct = 100 - minPct * (n - 1);
+  const clamped = Math.min(maxPct, Math.max(minPct, Math.round(targetPct)));
+
+  const others = topicNames.filter((name) => name !== changedTopic);
+  const remaining = 100 - clamped;
+  const minOthersTotal = minPct * others.length;
+  const distributable = Math.max(0, remaining - minOthersTotal);
+
+  const otherWeights = others.map((name) => Math.max(0, (current[name] ?? minPct) - minPct));
+  const otherWeightSum = otherWeights.reduce((acc, v) => acc + v, 0);
+
+  const exactOthers = others.map((name, idx) => {
+    const share =
+      otherWeightSum > 0
+        ? (otherWeights[idx] / otherWeightSum) * distributable
+        : distributable / others.length;
+    const exactVal = minPct + share;
+    return {
+      name,
+      val: Math.floor(exactVal),
+      rem: exactVal - Math.floor(exactVal),
+    };
+  });
+
+  let leftover = remaining - exactOthers.reduce((acc, o) => acc + o.val, 0);
+  const byRem = [...exactOthers].sort((a, b) => b.rem - a.rem);
+  for (let i = 0; i < leftover; i++) {
+    byRem[i % byRem.length].val += 1;
+  }
+
+  const next: Record<string, number> = { [changedTopic]: clamped };
+  for (const o of exactOthers) {
+    next[o.name] = o.val;
+  }
+  return next;
+}

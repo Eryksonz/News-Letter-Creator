@@ -344,27 +344,66 @@ def select_articles(scored_records: list[dict], user: UserProfile) -> dict:
         quotas[name] += 1
         allocated += 1
 
+    def _publisher_family(rec: dict) -> str:
+        src = rec.get("source") or {}
+        raw = f"{src.get('publisher') or ''} {src.get('feed') or ''}".lower()
+        if any(k in raw for k in ("wall street journal", "wsj", "marketwatch", "barron")):
+            return "wsj"
+        if "financial times" in raw or raw.startswith("ft ") or " ft " in raw:
+            return "ft"
+        if "bloomberg" in raw:
+            return "bloomberg"
+        if "reuters" in raw:
+            return "reuters"
+        if "economist" in raw:
+            return "economist"
+        if "cnbc" in raw:
+            return "cnbc"
+        if "bbc" in raw:
+            return "bbc"
+        return (src.get("publisher") or src.get("feed") or "other").strip().lower()
+
     selected: list[dict] = []
     used_ids: set[str] = set()
-    for topic_name, quota in quotas.items():
-        pool = [c for c in candidates if c["topic"] == topic_name and c["id"] not in used_ids]
-        added = 0
-        for c in pool:
-            if added >= quota:
-                break
-            if _is_near_duplicate_story(c, selected):
-                continue
-            selected.append(c)
-            used_ids.add(c["id"])
-            added += 1
+    pub_counts: Counter[str] = Counter()
+    topic_added: Counter[str] = Counter()
 
-    if len(selected) < max_stories:
-        for c in candidates:
-            if c["id"] not in used_ids and not _is_near_duplicate_story(c, selected):
+    # Pass 1 prefers unique publishers (max 1 per outlet family), then relaxes to 2 / unlimited only if needed
+    for max_per_pub in (1, 2, 99):
+        for topic_name, quota in quotas.items():
+            pool = [c for c in candidates if c["topic"] == topic_name and c["id"] not in used_ids]
+            for c in pool:
+                if topic_added[topic_name] >= quota or len(selected) >= max_stories:
+                    break
+                pub = _publisher_family(c)
+                if pub_counts[pub] >= max_per_pub:
+                    continue
+                if _is_near_duplicate_story(c, selected):
+                    continue
                 selected.append(c)
                 used_ids.add(c["id"])
+                pub_counts[pub] += 1
+                topic_added[topic_name] += 1
+        if len(selected) >= max_stories:
+            break
+
+    if len(selected) < max_stories:
+        for max_per_pub in (1, 2, 99):
+            for c in candidates:
                 if len(selected) >= max_stories:
                     break
+                if c["id"] in used_ids:
+                    continue
+                pub = _publisher_family(c)
+                if pub_counts[pub] >= max_per_pub:
+                    continue
+                if _is_near_duplicate_story(c, selected):
+                    continue
+                selected.append(c)
+                used_ids.add(c["id"])
+                pub_counts[pub] += 1
+            if len(selected) >= max_stories:
+                break
 
     # Enforce requested US vs Global split
     global_count = sum(1 for s in selected if s["region"] == "global")
