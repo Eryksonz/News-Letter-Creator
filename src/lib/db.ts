@@ -13,7 +13,13 @@ import type {
 } from "./types";
 import { normalizeProfile } from "./catalog";
 
-const DATABASE_URL = (process.env.DATABASE_URL || "").trim();
+const DATABASE_URL = (
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  ""
+)
+  .trim()
+  .replace(/^['"]|['"]$/g, "");
 export const HAS_POSTGRES =
   DATABASE_URL.startsWith("postgres://") || DATABASE_URL.startsWith("postgresql://");
 
