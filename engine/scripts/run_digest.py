@@ -47,6 +47,7 @@ from db_store import (
     save_cached_digest_db,
 )
 from generate_digest import generate_for_user
+from llm import LLMClient
 from market_calendar import is_us_trading_day
 from score_articles import score_shared_pool, select_for_user_from_shared
 from send_email import render_personalized_digest, send_prebuilt_html_email
@@ -287,6 +288,7 @@ def main() -> None:
         else:
             uncached_users.append(u)
 
+    shared_client = LLMClient(allow_lite_fallback=args.allow_lite_fallback)
     shared_scored: list[dict[str, Any]] = []
     if uncached_users:
         shared_scored = score_shared_pool(
@@ -295,11 +297,15 @@ def main() -> None:
             batch_size=args.batch_size,
             pace_seconds=4.5,
             allow_lite_fallback=args.allow_lite_fallback,
+            edition_date=now_ny.date().isoformat(),
+            client=shared_client,
         )
 
     # ------------------------------------------------------------------
     # Step 3: Per-Preference-Combo Synthesis -> Store HTML Before Send -> Brevo Send
     # ------------------------------------------------------------------
+    total_component_hits = 0
+    total_component_misses = 0
     for u, ed_date in needs_generation:
         print(f"\n================ SUBSCRIBER: {u.name} <{u.email}> (pref={u.preference_hash}) ================")
         try:
@@ -336,7 +342,14 @@ def main() -> None:
                     scored["selection"],
                     all_sports_recaps=all_sports_recaps,
                     allow_lite_fallback=args.allow_lite_fallback,
+                    edition_date=ed_date,
+                    market_slot=market_slot,
+                    client=shared_client,
+                    use_component_cache=(not args.force),
                 )
+                cstats = payload.get("component_cache_stats") or {}
+                total_component_hits += int(cstats.get("hits", 0))
+                total_component_misses += int(cstats.get("misses", 0))
                 if fact_report.get("passed"):
                     cached_entry = {
                         "digest_json": payload["digest"],
@@ -444,6 +457,10 @@ def main() -> None:
                 error_message=str(exc),
             )
 
+    print(
+        f"\n[TOKEN SUMMARY] {shared_client.format_usage_summary()} | "
+        f"component_cache={total_component_hits} hits / {total_component_misses} misses"
+    )
     prune_old_records_db()
 
     if failures and failures == len(eligible_pairs):

@@ -588,6 +588,92 @@ def record_digest_run_db(
 
 
 _CHART_UPLOAD_CACHE: dict[str, str] = {}
+_STORY_CARD_MEM_CACHE: dict[str, dict[tuple[str, str], dict[str, Any]]] = {}
+
+
+def load_story_cards_db(edition_date: str) -> dict[tuple[str, str], dict[str, Any]]:
+    """Load all fact-checked reusable daily story/section cards for `edition_date` in one query.
+
+    Shared across all subscribers & timezone runs on the same calendar day so identical stories,
+    economic events, commodity notes, stock movers, sports recaps, and scored articles are
+    synthesized ONCE instead of once per subscriber.
+    """
+    if edition_date in _STORY_CARD_MEM_CACHE:
+        return _STORY_CARD_MEM_CACHE[edition_date]
+
+    cards: dict[tuple[str, str], dict[str, Any]] = {}
+    if has_postgres():
+        try:
+            with _connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT card_type, card_key, card_json
+                        FROM daily_story_cards
+                        WHERE edition_date = %s AND fact_check_passed = TRUE
+                        """,
+                        (edition_date,),
+                    )
+                    for row in cur.fetchall():
+                        ctype = str(row["card_type"])
+                        ckey = str(row["card_key"])
+                        cjson = row["card_json"]
+                        if isinstance(cjson, str):
+                            cjson = json.loads(cjson)
+                        if isinstance(cjson, dict):
+                            cards[(ctype, ckey)] = cjson
+        except Exception as exc:
+            print(f"[CARD CACHE READ WARNING] {exc}")
+
+    _STORY_CARD_MEM_CACHE[edition_date] = cards
+    return cards
+
+
+def save_story_cards_db(
+    edition_date: str,
+    cards: list[tuple[str, str, dict[str, Any]]],
+    *,
+    model_used: str = "",
+) -> int:
+    """Upsert reusable fact-checked story/section cards into `daily_story_cards` and RAM cache."""
+    if not cards:
+        return 0
+    mem = _STORY_CARD_MEM_CACHE.setdefault(edition_date, {})
+    for ctype, ckey, cjson in cards:
+        mem[(ctype, ckey)] = cjson
+
+    if not has_postgres():
+        return len(cards)
+
+    saved = 0
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                for ctype, ckey, cjson in cards:
+                    cur.execute(
+                        """
+                        INSERT INTO daily_story_cards (
+                            edition_date, card_type, card_key, card_json, fact_check_passed, model_used
+                        )
+                        VALUES (%s, %s, %s, %s::jsonb, TRUE, %s)
+                        ON CONFLICT (edition_date, card_type, card_key) DO UPDATE
+                        SET card_json = EXCLUDED.card_json,
+                            fact_check_passed = TRUE,
+                            model_used = EXCLUDED.model_used
+                        """,
+                        (
+                            edition_date,
+                            ctype[:64],
+                            ckey[:240],
+                            json.dumps(cjson, ensure_ascii=False, separators=(",", ":")),
+                            (model_used or "")[:120],
+                        ),
+                    )
+                    saved += 1
+            conn.commit()
+    except Exception as exc:
+        print(f"[CARD CACHE WRITE WARNING] {exc}")
+    return saved
 
 
 def save_chart_png_db(raw_bytes: bytes) -> str | None:

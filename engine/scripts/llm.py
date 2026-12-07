@@ -130,6 +130,49 @@ class LLMClient:
         self._resolved_models: dict[str, str] = {}
         self._exhausted_models: set[str] = set()
         self.model_call_counts: Counter[str] = Counter()
+        self.token_usage: dict[str, int] = {
+            "calls": 0,
+            "prompt_tokens": 0,
+            "output_tokens": 0,
+            "thinking_tokens": 0,
+        }
+
+    def _record_gemini_usage(self, resp) -> None:
+        self.token_usage["calls"] += 1
+        meta = getattr(resp, "usage_metadata", None)
+        if not meta:
+            return
+        self.token_usage["prompt_tokens"] += int(getattr(meta, "prompt_token_count", 0) or 0)
+        self.token_usage["output_tokens"] += int(getattr(meta, "candidates_token_count", 0) or 0)
+        self.token_usage["thinking_tokens"] += int(getattr(meta, "thoughts_token_count", 0) or 0)
+
+    def _record_groq_usage(self, usage_dict: dict | None) -> None:
+        self.token_usage["calls"] += 1
+        if not isinstance(usage_dict, dict):
+            return
+        self.token_usage["prompt_tokens"] += int(usage_dict.get("prompt_tokens") or 0)
+        self.token_usage["output_tokens"] += int(usage_dict.get("completion_tokens") or 0)
+
+    def format_usage_summary(self) -> str:
+        u = self.token_usage
+        total = u["prompt_tokens"] + u["output_tokens"] + u["thinking_tokens"]
+        models_str = ", ".join(f"{k}x{v}" for k, v in self.model_call_counts.most_common()) or "none"
+        return (
+            f"calls={u['calls']} | prompt={u['prompt_tokens']:,} | output={u['output_tokens']:,} | "
+            f"thinking={u['thinking_tokens']:,} | total={total:,} | models=[{models_str}]"
+        )
+
+    @staticmethod
+    def _compact_schema_json(schema: Type[BaseModel]) -> str:
+        """Strip verbose Pydantic 'title' metadata and whitespace for smaller Groq/Gemma prompts."""
+        def _strip(node):
+            if isinstance(node, dict):
+                return {k: _strip(v) for k, v in node.items() if k != "title"}
+            if isinstance(node, list):
+                return [_strip(x) for x in node]
+            return node
+
+        return json.dumps(_strip(schema.model_json_schema()), separators=(",", ":"))
 
     def list_available_models(self) -> list[str]:
         """Return Gemini model IDs that support generateContent."""
@@ -386,7 +429,7 @@ class LLMClient:
         groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
         if not groq_key:
             return None
-        schema_json = json.dumps(schema.model_json_schema())
+        schema_json = self._compact_schema_json(schema)
         sys_msg = (
             (system_instruction or "")
             + "\n\nCRITICAL: Return ONLY a valid JSON object strictly matching this JSON Schema (no markdown fences, no commentary):\n"
@@ -420,6 +463,7 @@ class LLMClient:
                     continue
                 parsed = schema.model_validate_json(self._extract_json_block(raw))
                 self.model_call_counts[f"groq:{g_model}"] += 1
+                self._record_groq_usage(data.get("usage"))
                 print(f"[GROQ FALLBACK] Succeeded with groq:{g_model}")
                 return parsed, f"groq:{g_model}"
             except Exception as err:
@@ -442,8 +486,8 @@ class LLMClient:
             is_gemma = mid.lower().startswith("gemma")
             if is_gemma:
                 # Gemma models do not support response_schema / thinking_config reliably;
-                # inline the JSON schema directly into the prompt and parse JSON output.
-                schema_hint = json.dumps(schema.model_json_schema())
+                # inline compact JSON schema directly into the prompt and parse JSON output.
+                schema_hint = self._compact_schema_json(schema)
                 full_prompt = (
                     (f"{system_instruction}\n\n" if system_instruction else "")
                     + f"{prompt}\n\n"
@@ -462,6 +506,7 @@ class LLMClient:
                     contents=full_prompt,
                     config=cfg,
                 )
+                self._record_gemini_usage(resp)
                 raw_text = (resp.text or "").strip()
                 if not raw_text:
                     raise RuntimeError(f"Empty response from model '{mid}'")
@@ -497,6 +542,7 @@ class LLMClient:
                 else:
                     raise
 
+            self._record_gemini_usage(resp)
             if getattr(resp, "parsed", None) is not None:
                 return resp.parsed
             raw_text = (resp.text or "").strip()

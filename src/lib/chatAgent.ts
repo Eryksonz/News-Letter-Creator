@@ -13,6 +13,48 @@ const CHAT_MODEL_CHAIN = [
   "gemini-3.5-flash",
 ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
 
+const GROQ_CHAT_CHAIN = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+];
+
+function compactProfileForPrompt(
+  profile: NewsletterProfile,
+  mode?: "custom_topic"
+): string {
+  if (mode === "custom_topic") {
+    return JSON.stringify({
+      topics: profile.topics.map((t) => ({ name: t.name, weight: t.weight })),
+      misc_topics: profile.misc_topics.map((m) => m.name),
+      ignore: profile.ignore,
+    });
+  }
+  return JSON.stringify({
+    newsletter_title: profile.newsletter_title,
+    user: profile.user,
+    topics: profile.topics.map((t) => ({
+      name: t.name,
+      weight: t.weight,
+      ...(t.search_terms?.length ? { search_terms: t.search_terms } : {}),
+    })),
+    geography: profile.geography,
+    markets: profile.markets,
+    ignore: profile.ignore,
+    format: {
+      target_read_minutes: profile.format.target_read_minutes,
+      max_stories: profile.format.stories.max,
+      sections: profile.format.sections,
+    },
+    sports: profile.sports,
+    misc_topics: profile.misc_topics.map((m) => ({
+      name: m.name,
+      ...(m.search_terms?.length ? { search_terms: m.search_terms } : {}),
+    })),
+    delivery: profile.delivery,
+  });
+}
+
 export function getOpeningMessage(): ChatMessage {
   return {
     id: "welcome-1",
@@ -62,8 +104,8 @@ INTERVIEW FLOW (adapt dynamically if they answer multiple things at once, and sk
 6. "delivery_contact": Target read length (e.g. 3, 5, or 8 min), weekdays vs daily, preferred local morning delivery time and timezone, custom newsletter title, their name, and the email address where they want their daily briefing sent.
 7. "ready": Once you have their topics + weights, market preferences, misc/sports & custom topic preferences, name, and valid email address, summarize their blueprint concisely and set readyToActivate=true! Tell them they can inspect their Blueprint or Email Preview above, tweak anything via chat, or confirm their email right below with a 6-digit code or magic link to activate daily delivery.
 
-CURRENT DRAFT PROFILE JSON:
-${JSON.stringify(currentProfile, null, 2)}
+CURRENT PROFILE:
+${compactProfileForPrompt(currentProfile)}
 
 RULES FOR UPDATING PROFILE:
 - Return ONLY the full updated JSON fields that changed inside \`profilePatch\` (or omit unchanged fields), using valid catalog IDs for \`markets.indexes\` and \`markets.commodities\`.
@@ -360,8 +402,8 @@ HIGH-QUALITY PROBING RULES (CRITICAL):
    - Append any topic-specific exclusions to the full \`ignore\` array.
    - Set \`stage: "ready"\` and \`readyToActivate: true\` to signal that this custom topic has been locked into their briefing! Confirm in 2 crisp sentences what was added (topic name, signals, search terms) and let them know they can add another custom topic or continue to Delivery.
 
-CURRENT DRAFT PROFILE JSON:
-${JSON.stringify(currentProfile, null, 2)}`;
+CURRENT PROFILE:
+${compactProfileForPrompt(currentProfile, "custom_topic")}`;
 }
 
 function runCustomTopicFallback(
@@ -437,9 +479,10 @@ export async function runChatTurn(
   focusMode?: "custom_topic"
 ): Promise<ChatTurnResponse> {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").trim();
+  const groqKey = (process.env.GROQ_API_KEY || "").trim();
   const baseProfile = normalizeProfile(currentProfile);
 
-  if (!apiKey) {
+  if (!apiKey && !groqKey) {
     const fallback =
       focusMode === "custom_topic"
         ? runCustomTopicFallback(messages, baseProfile)
@@ -447,192 +490,268 @@ export async function runChatTurn(
     return { ...fallback, fallbackReason: "missing_key" };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
-  const transcript = messages
+  // Cap conversation context to the 12 most recent messages to bound token usage
+  const recentMessages = messages.slice(-12);
+  const transcript = recentMessages
     .map((m) => `${m.role === "assistant" ? "EDITOR" : "USER"}: ${m.content}`)
     .join("\n\n");
 
+  const systemInstruction =
+    focusMode === "custom_topic"
+      ? buildCustomTopicSystemInstruction(baseProfile)
+      : buildSystemInstruction(baseProfile);
+
   const prompt =
     focusMode === "custom_topic"
-      ? `Custom topic scoping conversation so far:\n\n${transcript}\n\nRespond to the USER's latest message. Either ask focused editorial follow-ups to ensure high content quality (stage="custom_topic"), or if you have enough concrete signals, exclusions, and search_terms, commit the custom topic via profilePatch and set stage="ready" & readyToActivate=true.`
-      : `Conversation so far:\n\n${transcript}\n\nRespond to the USER's latest message, update their newsletter profile via profilePatch, and advance the interview cleanly.`;
+      ? `Conversation:\n\n${transcript}\n\nRespond to USER's latest message: ask concise editorial follow-ups (stage="custom_topic"), or once you have concrete signals, exclusions, and search_terms, commit via profilePatch and set stage="ready" & readyToActivate=true.`
+      : `Conversation:\n\n${transcript}\n\nRespond to USER's latest message, update profilePatch for changed fields only, and advance the interview.`;
+
+  const topicsSchema = {
+    type: Type.ARRAY,
+    items: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        weight: { type: Type.NUMBER },
+        focus: { type: Type.ARRAY, items: { type: Type.STRING } },
+        search_terms: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+      required: ["name", "weight"],
+    },
+  };
+  const miscTopicsSchema = {
+    type: Type.ARRAY,
+    items: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        focus: { type: Type.ARRAY, items: { type: Type.STRING } },
+        search_terms: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+      required: ["name"],
+    },
+  };
+
+  const fullPatchProperties = {
+    newsletter_title: { type: Type.STRING },
+    user: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        email: { type: Type.STRING },
+        timezone: { type: Type.STRING },
+      },
+    },
+    topics: topicsSchema,
+    geography: {
+      type: Type.OBJECT,
+      properties: {
+        us: { type: Type.NUMBER },
+        global: { type: Type.NUMBER },
+      },
+    },
+    markets: {
+      type: Type.OBJECT,
+      properties: {
+        indexes: { type: Type.ARRAY, items: { type: Type.STRING } },
+        commodities: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+    },
+    ignore: { type: Type.ARRAY, items: { type: Type.STRING } },
+    format: {
+      type: Type.OBJECT,
+      properties: {
+        target_read_minutes: { type: Type.NUMBER },
+        max_stories: { type: Type.NUMBER },
+        sections: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+    },
+    stock_of_the_day: {
+      type: Type.OBJECT,
+      properties: {
+        sector_preference: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+    },
+    sports: {
+      type: Type.OBJECT,
+      properties: {
+        teams: { type: Type.ARRAY, items: { type: Type.STRING } },
+        include_game_recaps: { type: Type.BOOLEAN },
+        include_team_sales: { type: Type.BOOLEAN },
+      },
+    },
+    misc_topics: miscTopicsSchema,
+    delivery: {
+      type: Type.OBJECT,
+      properties: {
+        time_et: { type: Type.STRING },
+        weekdays_only: { type: Type.BOOLEAN },
+      },
+    },
+  };
 
   const responseSchema = {
     type: Type.OBJECT,
     properties: {
-      reply: { type: Type.STRING, description: "Conversational reply from the newsletter editor" },
-      quickReplies: {
-        type: Type.ARRAY,
-        items: { type: Type.STRING },
-        description: "2-4 short clickable suggestion chips for the user's next reply (empty when asking for email)",
-      },
+      reply: { type: Type.STRING },
+      quickReplies: { type: Type.ARRAY, items: { type: Type.STRING } },
       stage: {
         type: Type.STRING,
-        enum: [
-          "topics",
-          "weights_geo",
-          "markets",
-          "misc_sports",
-          "custom_topic",
-          "delivery_contact",
-          "ready",
-        ],
+        enum:
+          focusMode === "custom_topic"
+            ? ["custom_topic", "ready"]
+            : [
+                "topics",
+                "weights_geo",
+                "markets",
+                "misc_sports",
+                "custom_topic",
+                "delivery_contact",
+                "ready",
+              ],
       },
-      readyToActivate: {
-        type: Type.BOOLEAN,
-        description: "True ONLY when user.email is a valid email address and core preferences are captured",
-      },
+      readyToActivate: { type: Type.BOOLEAN },
       profilePatch: {
         type: Type.OBJECT,
-        description: "Only include fields that changed based on the user's latest message",
-        properties: {
-          newsletter_title: { type: Type.STRING },
-          user: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              email: { type: Type.STRING },
-              timezone: { type: Type.STRING },
-            },
-          },
-          topics: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                name: { type: Type.STRING },
-                weight: { type: Type.NUMBER },
-                focus: { type: Type.ARRAY, items: { type: Type.STRING } },
-                search_terms: { type: Type.ARRAY, items: { type: Type.STRING } },
-              },
-              required: ["name", "weight"],
-            },
-          },
-          geography: {
-            type: Type.OBJECT,
-            properties: {
-              us: { type: Type.NUMBER },
-              global: { type: Type.NUMBER },
-            },
-          },
-          markets: {
-            type: Type.OBJECT,
-            properties: {
-              indexes: { type: Type.ARRAY, items: { type: Type.STRING } },
-              commodities: { type: Type.ARRAY, items: { type: Type.STRING } },
-            },
-          },
-          ignore: { type: Type.ARRAY, items: { type: Type.STRING } },
-          format: {
-            type: Type.OBJECT,
-            properties: {
-              target_read_minutes: { type: Type.NUMBER },
-              max_stories: { type: Type.NUMBER },
-              sections: { type: Type.ARRAY, items: { type: Type.STRING } },
-            },
-          },
-          stock_of_the_day: {
-            type: Type.OBJECT,
-            properties: {
-              sector_preference: { type: Type.ARRAY, items: { type: Type.STRING } },
-            },
-          },
-          sports: {
-            type: Type.OBJECT,
-            properties: {
-              teams: { type: Type.ARRAY, items: { type: Type.STRING } },
-              include_game_recaps: { type: Type.BOOLEAN },
-              include_team_sales: { type: Type.BOOLEAN },
-            },
-          },
-          misc_topics: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                name: { type: Type.STRING },
-                focus: { type: Type.ARRAY, items: { type: Type.STRING } },
-                search_terms: { type: Type.ARRAY, items: { type: Type.STRING } },
-              },
-              required: ["name"],
-            },
-          },
-          delivery: {
-            type: Type.OBJECT,
-            properties: {
-              time_et: { type: Type.STRING },
-              weekdays_only: { type: Type.BOOLEAN },
-            },
-          },
-        },
+        properties:
+          focusMode === "custom_topic"
+            ? {
+                topics: topicsSchema,
+                misc_topics: miscTopicsSchema,
+                ignore: { type: Type.ARRAY, items: { type: Type.STRING } },
+              }
+            : fullPatchProperties,
       },
     },
     required: ["reply", "quickReplies", "stage", "readyToActivate"],
   };
 
-  let lastErr: unknown = null;
-  for (const model of CHAT_MODEL_CHAIN) {
-    try {
-      const resp = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            focusMode === "custom_topic"
-              ? buildCustomTopicSystemInstruction(baseProfile)
-              : buildSystemInstruction(baseProfile),
-          temperature: 0.35,
-          responseMimeType: "application/json",
-          responseSchema,
-        },
-      });
-      const raw = (resp.text || "").trim();
-      if (!raw) throw new Error("Empty model response");
-      const parsed = JSON.parse(raw) as {
-        reply: string;
-        quickReplies?: string[];
-        stage?: InterviewStage;
-        readyToActivate?: boolean;
-        profilePatch?: Record<string, unknown>;
-      };
-      const updatedProfile = applyPatch(baseProfile, parsed.profilePatch);
+  const finalizeParsed = (
+    parsed: {
+      reply: string;
+      quickReplies?: string[];
+      stage?: InterviewStage;
+      readyToActivate?: boolean;
+      profilePatch?: Record<string, unknown>;
+    },
+    modelLabel: string
+  ): ChatTurnResponse => {
+    const updatedProfile = applyPatch(baseProfile, parsed.profilePatch);
 
-      // Deterministic safety net: if the user typed an email anywhere in chat and the model
-      // forgot to include profilePatch.user.email, extract it automatically.
-      if (!updatedProfile.user.email || !updatedProfile.user.email.includes("@")) {
-        const userTexts = [...messages].reverse().filter((m) => m.role === "user");
-        for (const m of userTexts) {
-          const emailMatch = m.content.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-          if (emailMatch) {
-            updatedProfile.user.email = emailMatch[0].toLowerCase();
-            break;
-          }
+    // Deterministic safety net: if the user typed an email anywhere in chat and the model
+    // forgot to include profilePatch.user.email, extract it automatically.
+    if (!updatedProfile.user.email || !updatedProfile.user.email.includes("@")) {
+      const userTexts = [...messages].reverse().filter((m) => m.role === "user");
+      for (const m of userTexts) {
+        const emailMatch = m.content.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+        if (emailMatch) {
+          updatedProfile.user.email = emailMatch[0].toLowerCase();
+          break;
         }
       }
+    }
 
-      const replyMentionsLaunch =
-        /confirm your email|activate daily delivery|launch panel|ready to launch/i.test(
-          parsed.reply || ""
-        );
-      const isReady = Boolean(
-        parsed.readyToActivate || parsed.stage === "ready" || replyMentionsLaunch
+    const replyMentionsLaunch =
+      /confirm your email|activate daily delivery|launch panel|ready to launch/i.test(
+        parsed.reply || ""
       );
+    const isReady = Boolean(
+      parsed.readyToActivate || parsed.stage === "ready" || replyMentionsLaunch
+    );
 
-      return {
-        reply: parsed.reply,
-        quickReplies: Array.isArray(parsed.quickReplies) ? parsed.quickReplies.slice(0, 4) : [],
-        stage: isReady ? "ready" : parsed.stage || "topics",
-        readyToActivate: isReady,
-        profile: updatedProfile,
-        mode: "gemini",
-        modelUsed: model,
-      };
-    } catch (err) {
-      lastErr = err;
+    return {
+      reply: parsed.reply,
+      quickReplies: Array.isArray(parsed.quickReplies) ? parsed.quickReplies.slice(0, 4) : [],
+      stage: isReady ? "ready" : parsed.stage || (focusMode === "custom_topic" ? "custom_topic" : "topics"),
+      readyToActivate: isReady,
+      profile: updatedProfile,
+      mode: "gemini",
+      modelUsed: modelLabel,
+    };
+  };
+
+  let lastErr: unknown = null;
+  if (apiKey) {
+    const ai = new GoogleGenAI({ apiKey });
+    for (const model of CHAT_MODEL_CHAIN) {
+      try {
+        const resp = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            temperature: 0.35,
+            responseMimeType: "application/json",
+            responseSchema,
+          },
+        });
+        const raw = (resp.text || "").trim();
+        if (!raw) throw new Error("Empty model response");
+        const parsed = JSON.parse(raw) as {
+          reply: string;
+          quickReplies?: string[];
+          stage?: InterviewStage;
+          readyToActivate?: boolean;
+          profilePatch?: Record<string, unknown>;
+        };
+        if (typeof parsed.reply !== "string" || !parsed.reply.trim()) {
+          throw new Error("Missing reply field");
+        }
+        return finalizeParsed(parsed, model);
+      } catch (err) {
+        lastErr = err;
+      }
     }
   }
 
-  console.error("All Gemini chat models failed, falling back:", lastErr);
+  // Free-tier Groq failover when Gemini models are busy or rate-limited
+  if (groqKey) {
+    const groqShapeHint =
+      focusMode === "custom_topic"
+        ? `Return ONLY valid JSON: {"reply":"...","quickReplies":["..."],"stage":"custom_topic"|"ready","readyToActivate":false|true,"profilePatch":{"topics":[...],"misc_topics":[...],"ignore":[...]}} (omit unchanged profilePatch keys).`
+        : `Return ONLY valid JSON: {"reply":"...","quickReplies":["..."],"stage":"topics"|"weights_geo"|"markets"|"misc_sports"|"custom_topic"|"delivery_contact"|"ready","readyToActivate":false|true,"profilePatch":{...}} (omit unchanged profilePatch keys).`;
+
+    for (const gModel of GROQ_CHAT_CHAIN) {
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: gModel,
+            temperature: 0.35,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: `${systemInstruction}\n\n${groqShapeHint}` },
+              { role: "user", content: prompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!res.ok) continue;
+        const json = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const raw = (json.choices?.[0]?.message?.content || "").trim();
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as {
+          reply: string;
+          quickReplies?: string[];
+          stage?: InterviewStage;
+          readyToActivate?: boolean;
+          profilePatch?: Record<string, unknown>;
+        };
+        if (typeof parsed.reply !== "string" || !parsed.reply.trim()) continue;
+        return finalizeParsed(parsed, `groq:${gModel}`);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+  }
+
+  console.error("All Gemini/Groq chat models failed, falling back:", lastErr);
   const fallback =
     focusMode === "custom_topic"
       ? runCustomTopicFallback(messages, baseProfile)

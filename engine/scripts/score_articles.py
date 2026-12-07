@@ -41,26 +41,25 @@ OUT_PATH = PROJECT_ROOT / "data" / "scored_selection.json"
 # ---------------------------------------------------------------------------
 
 class ScoredItem(BaseModel):
-    idx: int = Field(ge=1, description="Exact 1-based idx from the input batch")
+    idx: int = Field(ge=1, description="1-based idx from batch")
     topic: str = Field(
-        description="Exact topic label from the allowed TOPICS list, or one of: "
-        "'Economic_Event', 'Stock_Mover', 'Sports_Team_News', 'Sports_Team_Sales', 'Misc_Interest', 'Ignore'"
+        description="Exact topic from ALLOWED TOPICS, or 'Economic_Event'|'Stock_Mover'|'Sports_Team_News'|'Sports_Team_Sales'|'Misc_Interest'|'Ignore'"
     )
     region: Literal["us", "global"]
-    score: int = Field(ge=0, le=10, description="Relevance/importance score 0-10 (0 for ignored/rumor items)")
+    score: int = Field(ge=0, le=10, description="0-10 materiality (0 for Ignore)")
     ticker: Optional[str] = Field(
         default=None,
-        description="Primary public stock ticker symbol ONLY if topic=='Stock_Mover'; otherwise null",
+        description="Stock ticker ONLY if topic=='Stock_Mover', else null",
     )
     preferred_sector: bool = Field(
         default=False,
-        description="True ONLY if topic=='Stock_Mover' AND the company matches one of the user's preferred sectors",
+        description="True ONLY if Stock_Mover in preferred sector",
     )
     misc_category: Optional[str] = Field(
         default=None,
-        description="If topic=='Misc_Interest', exact misc interest label (e.g. 'Music', 'Movies & TV'); else null",
+        description="Exact misc beat name ONLY if topic=='Misc_Interest', else null",
     )
-    reason: str = Field(description="Short 4-8 word factual reason")
+    reason: str = Field(default="", description="Empty '' if score<6; else 2-4 words")
 
 
 class ScoringBatchResponse(BaseModel):
@@ -141,55 +140,44 @@ def _build_system_prompt(user: UserProfile, recent_history: list[dict] | None = 
         '"Economic_Event"', '"Stock_Mover"', '"Sports_Team_News"', '"Sports_Team_Sales"', '"Misc_Interest"', '"Ignore"'
     ])
 
-    return f"""You are scoring candidate news items for a personalized daily briefing.
+    return f"""Score candidate news items for a daily briefing.
 
-ALLOWED `topic` VALUES (use EXACT string):
-{allowed_list}
+ALLOWED `topic`: {allowed_list}
 
-USER'S MAIN TOPICS:
+TOPICS:
 {topics_desc}
 
-ECONOMIC EVENTS (topic="Economic_Event"):
-Use topic="Economic_Event" ONLY for concrete macro data releases, central-bank policy decisions/meetings, or major trade/sanctions/tariff announcements:
-- Priority (score {econ_min}-10 when concrete and material):
+Economic_Event: concrete macro data, central bank decisions, or major tariffs/sanctions. Priority (score {econ_min}-10):
 {econ_prio}
-- Exclude (score <= 4 or topic="Ignore"): {econ_exc}.
+Exclude (<=4 or Ignore): {econ_exc}.
 
-STOCK OF THE DAY / MAJOR SINGLE-STOCK MOVERS (topic="Stock_Mover"):
-Use topic="Stock_Mover" for a single public company whose share price moved significantly on earnings, guidance, buyback, M&A, regulatory ruling, or major product/leadership news (score {sotd_min}-10 when concrete):
-- Set `ticker` to its primary ticker symbol (e.g. "NVDA", "LLY", "LMT") if clearly known, else null.
-- Set `preferred_sector=true` if the company is in {sotd_pref}; otherwise false.
-- Do NOT use Stock_Mover for broad index wraps or private-only companies.
+Stock_Mover: single public company moving sharply on earnings, guidance, M&A, buyback, ruling, or major launch (score {sotd_min}-10). Set `ticker` if known, `preferred_sector=true` if in {sotd_pref}. No index wraps or private-only firms.
 
-SCORING RULES:
-- High scores (7-10) for concrete, factual events in the user's topics: signed deals, price moves with stated drivers, earnings, regulatory approvals, official actions, macro data releases.
-- Moderate scores (4-6) for relevant background or secondary developments.
-- Score 0 (with topic="Ignore") for anything outside the user's interests, on the ignore list, or unsourced rumors.
-
-IGNORE RULES (assign topic="Ignore" and score=0 unless covered by an exception):
+RULES: 7-10 = concrete deals, earnings, official/policy actions, macro prints, driver-backed price moves. 4-6 = secondary. 0/Ignore = off-topic, rumors, fluff, or ignore list:
 {ignore_desc}
+Exceptions: {exceptions_desc}{sports_block}{misc_block}
+Tiers: 1=primary/official (prefer on ties), 2=trade/vetted, 3=aggregator.{history_section}
 
-EXCEPTIONS:
-{exceptions_desc}
-{sports_block}{misc_block}
-SOURCE TIERS:
-- tier 1 = primary/official reporting (higher reliability; prefer in ties)
-- tier 2 = trade press / vetted Google News query
-- tier 3 = aggregator gap-filler (score slightly more conservatively){history_section}
-
-For EVERY item in the input batch, return its exact integer `idx`, `topic`, `region` ("us" or "global"), integer `score` (0-10), and a concise 4-8 word `reason`. Do not skip any item."""
+Score EVERY item (`idx`, `topic`, `region`, `score`, plus `ticker`/`preferred_sector`/`misc_category` only when applicable). Leave `reason` empty "" when score<6; otherwise max 4 words."""
 
 
 def _slim_item(idx: int, item: dict) -> dict:
-    return {
-        "idx": idx,
-        "title": item.get("title", ""),
-        "source": item.get("source", {}),
-        "category": item.get("category", ""),
-        "tier": item.get("tier", 3),
-        "time": item.get("published", ""),
-        "snippet": (item.get("snippet", "") or "")[:220],
+    src = item.get("source") or {}
+    source_name = (src.get("publisher") or src.get("feed") or "").strip()
+    out: dict = {
+        "i": idx,
+        "t": (item.get("title") or "").strip(),
+        "tier": int(item.get("tier") or 3),
     }
+    if source_name:
+        out["src"] = source_name
+    cat = (item.get("category") or "").strip()
+    if cat:
+        out["cat"] = cat
+    snip = (item.get("snippet") or "").strip()
+    if snip:
+        out["s"] = snip[:180]
+    return out
 
 
 def _is_near_duplicate_story(cand: dict, existing_list: list[dict]) -> bool:
@@ -513,15 +501,15 @@ def _score_batch(
 ) -> tuple[dict[str, ScoredItem], str]:
     slim_batch = [_slim_item(i + 1, item) for i, item in enumerate(batch)]
     prompt = (
-        "Score every news item below and return a JSON object matching the schema:\n\n"
-        + json.dumps(slim_batch, ensure_ascii=False, indent=2)
+        "Score every item (`i`=idx, `t`=title, `s`=snippet) and return JSON:\n"
+        + json.dumps(slim_batch, ensure_ascii=False, separators=(",", ":"))
     )
     resp, model_used = client.complete_json(
         prompt=prompt,
         schema=ScoringBatchResponse,
         model=req_scoring,
         system_instruction=sys_prompt,
-        thinking_level="LOW",
+        thinking_level=None,
     )
     mapped: dict[str, ScoredItem] = {}
     for s in resp.items:
@@ -608,16 +596,17 @@ def score_shared_pool(
     users: list[UserProfile],
     items: list[dict],
     *,
-    batch_size: int = 25,
-    pace_seconds: float = 4.5,
+    batch_size: int = 60,
+    pace_seconds: float = 2.0,
     allow_lite_fallback: bool = True,
+    edition_date: str | None = None,
+    client: LLMClient | None = None,
 ) -> list[dict]:
     """Cost-controlled Stage 3a: Score the unified news pool ONCE across all due subscribers.
 
-    Uses zero subscriber PII (no names/emails) and classifies every fetched article into
-    canonical topics, region, materiality score, ticker, and misc category in a single pass.
-    Per-user filtering (sent_history, ignore keywords, topic weights, US/global split,
-    max_stories, sports teams) then runs deterministically in Python with 0 extra LLM calls.
+    Uses zero subscriber PII (no names/emails), strips obvious slop deterministically before
+    calling the LLM, reuses same-day scored articles from `daily_story_cards` across timezone
+    runs, and classifies only brand-new articles in compact batches.
     """
     if not items:
         return []
@@ -663,8 +652,23 @@ def score_shared_pool(
         user_id="shared_pool",
     )
 
+    # Zero-token deterministic pre-filter: strip obvious clickbait/advice/podcast slop before LLM scoring
+    slop_re = re.compile(
+        r"\b(moneyist|weekend reads|mad money|jim cramer|cramer says|promo code|coupon|buying guide|"
+        r"buyer's guide|best credit card|horoscope|wordle|crossword|podcast:|watch live|live blog|unboxing)\b",
+        re.IGNORECASE,
+    )
+    clean_items = [
+        it for it in items
+        if len((it.get("title") or "").strip()) >= 20
+        and not slop_re.search(f"{it.get('title', '')} {it.get('snippet', '')}")
+    ]
+    if len(clean_items) < len(items):
+        print(f"[SHARED SCORING] Pre-filtered {len(items) - len(clean_items)} obvious slop items (0 LLM tokens).")
+    items = clean_items or items
+
     # Pre-cap unified item pool to the top 120 freshest, feed-balanced articles so scoring
-    # finishes in 2 fast batches instead of burning 14+ LLM calls on redundant RSS noise.
+    # finishes in <=2 fast batches instead of burning 14+ LLM calls on redundant RSS noise.
     max_pool_items = 120
     if len(items) > max_pool_items:
         by_feed: dict[str, list[dict]] = {}
@@ -689,75 +693,126 @@ def score_shared_pool(
                         break
             if not added_any:
                 break
-        print(f"[SHARED SCORING] Trimmed {len(items)} raw items -> {len(balanced_items)} feed-balanced candidates across {len(feed_keys)} feeds.")
+        print(f"[SHARED SCORING] Trimmed {len(items)} clean items -> {len(balanced_items)} feed-balanced candidates across {len(feed_keys)} feeds.")
         items = balanced_items
 
-    req_scoring = get_scoring_model()
-    num_batches = math.ceil(len(items) / batch_size)
-    print(f"\n[SHARED SCORING] Scoring {len(items)} unified items ONCE across {num_batches} batch(es) for {len(users)} due subscriber(s)...")
-
-    client = LLMClient(allow_lite_fallback=allow_lite_fallback)
-    sys_prompt = _build_system_prompt(union_profile, recent_history=[])
     item_by_id = {i["id"]: i for i in items}
     scored_map: dict[str, ScoredItem] = {}
 
-    for b_idx in range(num_batches):
-        if b_idx > 0 and pace_seconds > 0:
-            time.sleep(pace_seconds)
-        batch = items[b_idx * batch_size : (b_idx + 1) * batch_size]
+    # Cross-timezone same-day score cache (0 LLM tokens for articles already scored earlier today)
+    cached_cards: dict[tuple[str, str], dict] = {}
+    if edition_date:
         try:
-            batch_mapped, last_model = _score_batch(client, batch, req_scoring, sys_prompt)
-            scored_map.update(batch_mapped)
-            print(f"  [SHARED] Batch {b_idx + 1}/{num_batches} ({last_model}): {len(batch_mapped)}/{len(batch)} scored")
-        except Exception as err:
-            print(f"  [SHARED FALLBACK] LLM scoring unavailable on batch {b_idx + 1}/{num_batches} ({str(err)[:120]}); using deterministic zero-LLM scorer.")
-            cat_to_topic = {
-                "markets": "Markets", "macro": "Markets", "regulatory": "Markets", "global": "Markets",
-                "energy": "Energy", "power_utilities": "Energy", "energy_deals": "Energy",
-                "ai_tech": "Tech/AI", "ai_infra": "Tech/AI", "ai_deals": "Tech/AI",
-                "healthcare": "Healthcare", "defense": "Defense", "consumer": "Consumer",
-                "fintech": "Financial Services/Fintech", "real_estate": "Real Estate",
-                "industrials": "Industrials", "geopolitics": "Geopolitics",
-                "crypto": "Crypto", "climate": "Climate/Renewables",
-            }
-            valid_topic_names = [t["name"] for t in union_topics]
-            slop_re = re.compile(
-                r"\b(moneyist|weekend reads|mad money|cramer|promo code|coupon|buying guide|best credit card|horoscope|wordle|crossword|podcast:)\b",
-                re.IGNORECASE,
+            from db_store import load_story_cards_db
+
+            cached_cards = load_story_cards_db(edition_date)
+        except Exception:
+            cached_cards = {}
+
+    uncached_items: list[dict] = []
+    for idx_i, raw in enumerate(items, 1):
+        hit = cached_cards.get(("scored", raw["id"]))
+        if hit and isinstance(hit.get("topic"), str) and hit.get("region") in ("us", "global"):
+            scored_map[raw["id"]] = ScoredItem(
+                idx=idx_i,
+                topic=hit["topic"],
+                region=hit["region"],
+                score=int(hit.get("score", 0)),
+                ticker=hit.get("ticker"),
+                preferred_sector=bool(hit.get("preferred_sector", False)),
+                misc_category=hit.get("misc_category"),
+                reason=str(hit.get("reason") or ""),
             )
-            signal_re = re.compile(
-                r"(\$\d|\d+%|fed|federal reserve|ecb|cpi|inflation|tariff|sanction|merger|acquisition|earnings|ipo|fda|pentagon|opec|semiconductor|oil|lng)",
-                re.IGNORECASE,
-            )
-            global_re = re.compile(
-                r"\b(europe|eu|ecb|china|beijing|japan|boj|uk|britain|london|opec|middle east|ukraine|russia|global|india|germany|france)\b",
-                re.IGNORECASE,
-            )
-            for i, raw in enumerate(batch, 1):
-                title = (raw.get("title") or "").strip()
-                snippet = (raw.get("snippet") or "").strip()
-                text = f"{title} {snippet}"
-                if len(title) < 20 or slop_re.search(text):
-                    continue
-                cat = (raw.get("category") or "").strip().lower()
-                mapped_topic = cat_to_topic.get(cat, valid_topic_names[0] if valid_topic_names else "Markets")
-                if mapped_topic.lower() not in {v.lower() for v in valid_topic_names}:
-                    mapped_topic = valid_topic_names[0] if valid_topic_names else "Markets"
-                tier = int(raw.get("tier") or 2)
-                base_score = 7 if tier == 1 else 6
-                if signal_re.search(text):
-                    base_score = min(9, base_score + 1)
-                region = "global" if global_re.search(text) else "us"
-                scored_map[raw["id"]] = ScoredItem(
-                    idx=i,
-                    topic=mapped_topic,
-                    region=region,
-                    score=base_score,
-                    ticker=None,
-                    preferred_sector=False,
-                    misc_category=None,
-                    reason="Deterministic fallback scoring (LLM busy).",
+        else:
+            uncached_items.append(raw)
+
+    cache_hits = len(items) - len(uncached_items)
+    if cache_hits > 0:
+        print(f"[SHARED SCORING] Reused {cache_hits}/{len(items)} same-day cached scores (0 LLM tokens); scoring {len(uncached_items)} new item(s).")
+
+    if uncached_items:
+        req_scoring = get_scoring_model()
+        num_batches = math.ceil(len(uncached_items) / batch_size)
+        print(f"\n[SHARED SCORING] Scoring {len(uncached_items)} new items ONCE across {num_batches} batch(es) for {len(users)} due subscriber(s)...")
+
+        active_client = client or LLMClient(allow_lite_fallback=allow_lite_fallback)
+        sys_prompt = _build_system_prompt(union_profile, recent_history=[])
+        new_cards_to_save: list[tuple[str, str, dict]] = []
+        last_model_used = req_scoring
+
+        for b_idx in range(num_batches):
+            if b_idx > 0 and pace_seconds > 0:
+                time.sleep(pace_seconds)
+            batch = uncached_items[b_idx * batch_size : (b_idx + 1) * batch_size]
+            try:
+                batch_mapped, last_model_used = _score_batch(active_client, batch, req_scoring, sys_prompt)
+                scored_map.update(batch_mapped)
+                print(f"  [SHARED] Batch {b_idx + 1}/{num_batches} ({last_model_used}): {len(batch_mapped)}/{len(batch)} scored")
+                for aid, s_obj in batch_mapped.items():
+                    new_cards_to_save.append((
+                        "scored",
+                        aid,
+                        {
+                            "topic": s_obj.topic,
+                            "region": s_obj.region,
+                            "score": s_obj.score,
+                            "ticker": s_obj.ticker,
+                            "preferred_sector": bool(s_obj.preferred_sector),
+                            "misc_category": s_obj.misc_category,
+                            "reason": s_obj.reason,
+                        },
+                    ))
+            except Exception as err:
+                print(f"  [SHARED FALLBACK] LLM scoring unavailable on batch {b_idx + 1}/{num_batches} ({str(err)[:120]}); using deterministic zero-LLM scorer.")
+                cat_to_topic = {
+                    "markets": "Markets", "macro": "Markets", "regulatory": "Markets", "global": "Markets",
+                    "energy": "Energy", "power_utilities": "Energy", "energy_deals": "Energy",
+                    "ai_tech": "Tech/AI", "ai_infra": "Tech/AI", "ai_deals": "Tech/AI",
+                    "healthcare": "Healthcare", "defense": "Defense", "consumer": "Consumer",
+                    "fintech": "Financial Services/Fintech", "real_estate": "Real Estate",
+                    "industrials": "Industrials", "geopolitics": "Geopolitics",
+                    "crypto": "Crypto", "climate": "Climate/Renewables",
+                }
+                valid_topic_names = [t["name"] for t in union_topics]
+                signal_re = re.compile(
+                    r"(\$\d|\d+%|fed|federal reserve|ecb|cpi|inflation|tariff|sanction|merger|acquisition|earnings|ipo|fda|pentagon|opec|semiconductor|oil|lng)",
+                    re.IGNORECASE,
                 )
+                global_re = re.compile(
+                    r"\b(europe|eu|ecb|china|beijing|japan|boj|uk|britain|london|opec|middle east|ukraine|russia|global|india|germany|france)\b",
+                    re.IGNORECASE,
+                )
+                for i, raw in enumerate(batch, 1):
+                    title = (raw.get("title") or "").strip()
+                    snippet = (raw.get("snippet") or "").strip()
+                    text = f"{title} {snippet}"
+                    cat = (raw.get("category") or "").strip().lower()
+                    mapped_topic = cat_to_topic.get(cat, valid_topic_names[0] if valid_topic_names else "Markets")
+                    if mapped_topic.lower() not in {v.lower() for v in valid_topic_names}:
+                        mapped_topic = valid_topic_names[0] if valid_topic_names else "Markets"
+                    tier = int(raw.get("tier") or 2)
+                    base_score = 7 if tier == 1 else 6
+                    if signal_re.search(text):
+                        base_score = min(9, base_score + 1)
+                    region = "global" if global_re.search(text) else "us"
+                    scored_map[raw["id"]] = ScoredItem(
+                        idx=i,
+                        topic=mapped_topic,
+                        region=region,
+                        score=base_score,
+                        ticker=None,
+                        preferred_sector=False,
+                        misc_category=None,
+                        reason="",
+                    )
+
+        if edition_date and new_cards_to_save:
+            try:
+                from db_store import save_story_cards_db
+
+                save_story_cards_db(edition_date, new_cards_to_save, model_used=last_model_used)
+            except Exception:
+                pass
 
     main_topics_map = {t["name"].lower(): t["name"] for t in union_topics}
     shared_records: list[dict] = []

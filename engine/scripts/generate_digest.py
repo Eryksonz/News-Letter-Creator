@@ -58,7 +58,13 @@ BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
-MAX_FULLTEXT_CHARS = 3500
+MAX_FULLTEXT_CHARS = 1800
+FULLTEXT_BUDGET_STORY = 1800
+FULLTEXT_BUDGET_ECON = 1400
+FULLTEXT_BUDGET_SHORT = 800
+FULLTEXT_BUDGET_MOVER = 450
+MARKET_ARTICLES_CAP = 4
+MARKET_SNIPPET_CHARS = 260
 # In-process full-text scrape cache so multiple preference groups never re-fetch the same URL
 _FULLTEXT_CACHE: dict[str, tuple[str, str, str]] = {}
 
@@ -297,28 +303,18 @@ def _filter_recaps_for_user(user: UserProfile, all_recaps: dict[str, dict[str, A
 
 def _build_digest_system_prompt(user: UserProfile) -> str:
     topic_list = ", ".join(t["name"] for t in user.topics)
-    return f"""You are writing a personalized daily briefing focused on: {topic_list}.
-Target length: substantive, high-signal {user.target_read_minutes}-minute read. Every sentence must earn its place.
+    return f"""Write a crisp daily briefing focused on: {topic_list} (~{user.target_read_minutes}-min read).
 
-WRITING STYLE (FT news precision + Axios Pro Rata punchiness — NO AI SLOP):
-- Lead immediately with the concrete fact, actor, and supplied number. Use plain, active verbs.
-- Keep sentences short and readable. No corporate jargon or throat-clearing.
-- In `analysis` and `market_impact`, explain the real mechanism or direct second-order consequence. NEVER repeat the summary in fluffier words.
-- STRICTLY BANNED PHRASES & AI CLICHÉS:
-  "underscores", "highlights the intersection", "creates a complex backdrop", "broader macroeconomic pressures",
-  "marks a critical threshold", "represents a notable", "signal strategic shifts", "will be closely watched",
-  "investors should monitor", "observers will be watching", "analysts will monitor", "stakeholders must track",
-  "market participants should watch", "crucial for", "pivotal", "delve", "landscape", "navigating", "robust",
-  "tapestry", "heightened volatility", "in the near term", "remains to be seen".
+STYLE (FT precision + Axios punchiness — ZERO AI SLOP):
+- Lead immediately with the concrete actor, fact, and supplied number using active verbs.
+- In `analysis` and `market_impact`, explain the real mechanism or direct second-order effect—never repeat the summary.
+- BANNED CLICHÉS: "underscores", "highlights the intersection", "complex backdrop", "broader macroeconomic pressures", "critical threshold", "notable", "signal strategic shifts", "closely watched", "investors should monitor", "observers will be watching", "analysts will monitor", "stakeholders must track", "market participants should watch", "crucial for", "pivotal", "delve", "landscape", "navigating", "robust", "tapestry", "heightened volatility", "in the near term", "remains to be seen".
 
-STRICT GROUNDING & FACT RULES (CRITICAL — VIOLATIONS FAIL THE PIPELINE):
-1. You may ONLY state numbers, prices, dollar amounts, and percentages that appear EXPLICITLY in the supplied JSON inputs.
-2. NEVER invent, estimate, extrapolate, or pull ANY price, percentage, index level, or dollar figure from memory. If a number is not in the supplied inputs, DO NOT WRITE IT.
-3. For `indexes_cause_note`: write 1–2 crisp sentences covering the tracked equity indexes based ONLY on `indexes_articles_in_window` (or "No clear catalyst reported overnight.", or "" if no indexes are in `market_data`).
-4. For each asset in `commodities_needing_notes`:
-   - If its `articles_in_window` clearly explain the move: write 1–2 crisp sentences in `cause_note` and leave `potential_reason` as "".
-   - Otherwise: set `cause_note` to EXACTLY "No clear catalyst reported overnight." AND set `potential_reason` to 1–2 crisp sentences grounded ONLY in broader supplied overnight market context with ZERO invented numbers.
-5. For `economic_events`, `stories`, `stock_of_the_day`, `other_movers`, `sports_team_news`, `sports_team_sales`, `game_recaps`, and `misc_items`: follow each schema field strictly and return empty lists / null when the corresponding input list is empty."""
+STRICT NUMERIC GROUNDING (VIOLATIONS FAIL THE PIPELINE):
+1. ONLY use numbers, prices, dollar amounts, and percentages explicitly present in the supplied JSON inputs. Never invent or pull any number from memory.
+2. `indexes_cause_note`: 1–2 sentences from `indexes_articles_in_window` (or "No clear catalyst reported overnight.", or "" if `indexes_articles_in_window` is omitted).
+3. `commodities_needing_notes`: if its articles explain the move, write 1–2 sentences in `cause_note` and `potential_reason=""`. Otherwise set `cause_note="No clear catalyst reported overnight."` and write 1–2 grounded sentences in `potential_reason` with ZERO invented numbers.
+4. ONLY populate fields whose corresponding input key is present in the JSON below; return empty lists / null / "" for omitted input keys."""
 
 
 def _source_label(item: dict[str, Any]) -> str:
@@ -331,6 +327,29 @@ def _word_count(digest: dict[str, Any]) -> int:
     return sum(len(txt.split()) for _, txt in sections)
 
 
+def _compact_article_input(item: dict[str, Any], *, idx: int | None = None, extra: dict[str, Any] | None = None, max_fulltext: int = FULLTEXT_BUDGET_STORY) -> dict[str, Any]:
+    """Build a lean, zero-bloat article dict for LLM input (omits empty fields)."""
+    out: dict[str, Any] = {}
+    if idx is not None:
+        out["idx"] = idx
+    if extra:
+        for k, v in extra.items():
+            if v not in (None, ""):
+                out[k] = v
+    out["source"] = _source_label(item)
+    out["title"] = (item.get("title") or "").strip()
+    snip = (item.get("snippet") or "").strip()
+    ft = (item.get("full_text") or "").strip()
+    if ft:
+        out["full_text"] = ft[:max_fulltext]
+        # Avoid sending duplicate snippet if full_text already starts with the same lead
+        if snip and snip[:60].lower() not in ft[:300].lower():
+            out["snippet"] = snip[:300]
+    elif snip:
+        out["snippet"] = snip[:450]
+    return out
+
+
 def generate_for_user(
     user: UserProfile,
     all_market_data: list[dict[str, Any]],
@@ -339,26 +358,60 @@ def generate_for_user(
     selection: dict[str, Any],
     all_sports_recaps: dict[str, dict[str, Any]] | None = None,
     allow_lite_fallback: bool = True,
+    *,
+    edition_date: str | None = None,
+    market_slot: str = "default",
+    client: LLMClient | None = None,
+    use_component_cache: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any], str]:
     enabled_sections = set(user.enabled_sections)
     user_market_data = _filter_market_data_for_user(user, all_market_data)
     small_thresh = user.small_move_threshold_pct
+    ed_date = edition_date or datetime.now(NY_TZ).date().isoformat()
 
-    # Gather index articles
-    index_article_ids: list[str] = []
-    seen_idx: set[str] = set()
-    has_indexes = any(m.get("group") == "index" for m in user_market_data)
+    # Load shared fact-checked component cache for today (1 query per run, RAM-memoized)
+    card_cache: dict[tuple[str, str], dict[str, Any]] = {}
+    if use_component_cache:
+        try:
+            from db_store import load_story_cards_db
+
+            card_cache = load_story_cards_db(ed_date)
+        except Exception:
+            card_cache = {}
+
+    cache_hits = 0
+    cache_misses = 0
+
+    # --- 1. Indexes cause note ---
+    index_tickers = sorted(
+        str(m.get("ticker") or m.get("name") or "").upper()
+        for m in user_market_data
+        if m.get("group") == "index"
+    )
+    has_indexes = bool(index_tickers)
+    indexes_cache_key = f"{','.join(index_tickers)}:{market_slot}" if has_indexes else ""
+    cached_indexes_note: str | None = None
+    indexes_articles: list[dict[str, Any]] = []
+
     if "price_changes" in enabled_sections and has_indexes:
-        for m in user_market_data:
-            if m.get("group") == "index":
-                for aid in article_matches.get(m["name"], []):
-                    if aid not in seen_idx and aid in items_by_id:
-                        seen_idx.add(aid)
-                        index_article_ids.append(aid)
-    indexes_articles = [items_by_id[aid] for aid in index_article_ids[:10]]
+        hit = card_cache.get(("indexes", indexes_cache_key))
+        if hit and isinstance(hit.get("indexes_cause_note"), str):
+            cached_indexes_note = hit["indexes_cause_note"]
+            cache_hits += 1
+        else:
+            cache_misses += 1
+            seen_idx: set[str] = set()
+            for m in user_market_data:
+                if m.get("group") == "index":
+                    for aid in article_matches.get(m["name"], []):
+                        if aid not in seen_idx and aid in items_by_id:
+                            seen_idx.add(aid)
+                            indexes_articles.append(items_by_id[aid])
+            indexes_articles = indexes_articles[:MARKET_ARTICLES_CAP]
 
-    # Pre-resolve deterministic commodity rules
+    # --- 2. Commodity cause notes (deterministic small-move + shared component cache) ---
     deterministic_commodity_notes: dict[str, str] = {}
+    cached_commodity_notes: dict[str, dict[str, str]] = {}
     commodities_needing_notes: list[dict[str, Any]] = []
     supplied_articles: list[dict[str, Any]] = list(indexes_articles)
 
@@ -374,8 +427,20 @@ def generate_for_user(
             if pct is not None and abs(float(pct)) < small_thresh:
                 deterministic_commodity_notes[cname] = "Little changed."
                 continue
+
+            ckey = f"{cname.lower()}:{market_slot}"
+            hit = card_cache.get(("commodity", ckey))
+            if hit and isinstance(hit.get("cause_note"), str):
+                cached_commodity_notes[cname] = {
+                    "cause_note": hit["cause_note"],
+                    "potential_reason": str(hit.get("potential_reason") or ""),
+                }
+                cache_hits += 1
+                continue
+
+            cache_misses += 1
             aids = [aid for aid in article_matches.get(cname, []) if aid in items_by_id]
-            arts = [items_by_id[aid] for aid in aids[:10]]
+            arts = [items_by_id[aid] for aid in aids[:MARKET_ARTICLES_CAP]]
             supplied_articles.extend(arts)
             commodities_needing_notes.append({
                 "name": cname,
@@ -387,13 +452,13 @@ def generate_for_user(
                     {
                         "title": a.get("title", ""),
                         "source": _source_label(a),
-                        "published": a.get("published", ""),
-                        "snippet": (a.get("snippet", "") or "")[:500],
+                        "snippet": (a.get("snippet", "") or "")[:MARKET_SNIPPET_CHARS],
                     }
                     for a in arts
                 ],
             })
 
+    # --- 3. Partition all selected items into cached vs. uncached ---
     selected_econ = list(selection.get("economic_events", []))[: user.max_economic_events] if "economic_events" in enabled_sections else []
     selected_stories = list(selection.get("main_stories", []))[: user.max_stories] if "stories" in enabled_sections else []
     featured_stock_raw = selection.get("stock_of_the_day") if "stock_of_the_day" in enabled_sections else None
@@ -403,174 +468,220 @@ def generate_for_user(
     qual_misc = list(selection.get("misc_items", [])) if "misc" in enabled_sections else []
     user_recaps = _filter_recaps_for_user(user, all_sports_recaps or {}) if "sports" in enabled_sections else []
 
-    def _enrich_list(lst: list[dict]) -> list[dict]:
+    def _partition(card_type: str, items: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+        nonlocal cache_hits, cache_misses
+        hits: dict[str, dict[str, Any]] = {}
+        misses: list[dict[str, Any]] = []
+        for it in items:
+            cid = str(it.get("id") or "")
+            hit = card_cache.get((card_type, cid)) if cid else None
+            if hit:
+                hits[cid] = hit
+                cache_hits += 1
+            else:
+                misses.append(it)
+                cache_misses += 1
+        return hits, misses
+
+    cached_econ_map, uncached_econ_raw = _partition("econ", selected_econ)
+    cached_story_map, uncached_stories_raw = _partition("story", selected_stories)
+    cached_mover_map, uncached_movers_raw = _partition("mover", other_movers_raw)
+    cached_sports_map, uncached_sports_raw = _partition("sports", qual_sports)
+    cached_sales_map, uncached_sales_raw = _partition("sales", qual_sales)
+    cached_misc_map, uncached_misc_raw = _partition("misc", qual_misc)
+
+    cached_recap_map: dict[str, dict[str, Any]] = {}
+    uncached_recaps: list[dict[str, Any]] = []
+    for rc in user_recaps:
+        tkey = str(rc.get("team") or "").strip().lower()
+        hit = card_cache.get(("recap", tkey)) if tkey else None
+        if hit and hit.get("recap"):
+            cached_recap_map[tkey] = hit
+            cache_hits += 1
+        else:
+            uncached_recaps.append(rc)
+            cache_misses += 1
+
+    cached_sotd: dict[str, Any] | None = None
+    uncached_sotd_raw: dict[str, Any] | None = None
+    stock_quote: dict[str, Any] | None = None
+    if isinstance(featured_stock_raw, dict):
+        sotd_id = str(featured_stock_raw.get("id") or "")
+        hit = card_cache.get(("sotd", sotd_id)) if sotd_id else None
+        if hit and hit.get("headline"):
+            cached_sotd = hit
+            stock_quote = hit.get("verified_quote") or _fetch_verified_stock_quote(
+                hit.get("ticker") or featured_stock_raw.get("ticker")
+            )
+            cache_hits += 1
+        else:
+            uncached_sotd_raw = featured_stock_raw
+            stock_quote = _fetch_verified_stock_quote(featured_stock_raw.get("ticker"))
+            cache_misses += 1
+
+    # --- 4. Fetch full text ONLY for uncached items (tiered char budgets) ---
+    def _enrich_list(lst: list[dict], *, max_chars: int, skip_if_snippet_ge: int = 0) -> list[dict]:
         out = []
         for item in lst:
-            full_txt, status, res_url = fetch_full_text_if_allowed(item)
-            enriched = {**item, "link": res_url, "full_text": full_txt}
+            snip = (item.get("snippet") or "").strip()
+            if skip_if_snippet_ge and len(snip) >= skip_if_snippet_ge:
+                enriched = {**item, "full_text": ""}
+            else:
+                full_txt, _, res_url = fetch_full_text_if_allowed(item)
+                enriched = {**item, "link": res_url, "full_text": full_txt[:max_chars]}
             out.append(enriched)
             supplied_articles.append(enriched)
         return out
 
-    enriched_econ = _enrich_list(selected_econ)
-    enriched_stories = _enrich_list(selected_stories)
-    enriched_other_movers = _enrich_list(other_movers_raw)
-    enriched_sports = _enrich_list(qual_sports)
-    enriched_sales = _enrich_list(qual_sales)
-    enriched_misc = _enrich_list(qual_misc)
+    enriched_econ = _enrich_list(uncached_econ_raw, max_chars=FULLTEXT_BUDGET_ECON)
+    enriched_stories = _enrich_list(uncached_stories_raw, max_chars=FULLTEXT_BUDGET_STORY)
+    enriched_other_movers = _enrich_list(uncached_movers_raw, max_chars=FULLTEXT_BUDGET_MOVER, skip_if_snippet_ge=140)
+    enriched_sports = _enrich_list(uncached_sports_raw, max_chars=FULLTEXT_BUDGET_SHORT)
+    enriched_sales = _enrich_list(uncached_sales_raw, max_chars=FULLTEXT_BUDGET_SHORT)
+    enriched_misc = _enrich_list(uncached_misc_raw, max_chars=FULLTEXT_BUDGET_SHORT)
 
     enriched_featured_stock = None
-    stock_quote = None
-    if isinstance(featured_stock_raw, dict):
-        full_txt, _, res_url = fetch_full_text_if_allowed(featured_stock_raw)
-        enriched_featured_stock = {**featured_stock_raw, "link": res_url, "full_text": full_txt}
+    if isinstance(uncached_sotd_raw, dict):
+        full_txt, _, res_url = fetch_full_text_if_allowed(uncached_sotd_raw)
+        enriched_featured_stock = {
+            **uncached_sotd_raw,
+            "link": res_url,
+            "full_text": full_txt[:FULLTEXT_BUDGET_ECON],
+        }
         supplied_articles.append(enriched_featured_stock)
-        stock_quote = _fetch_verified_stock_quote(featured_stock_raw.get("ticker"))
 
-    llm_input = {
-        "market_data": [
+    # --- 5. Build lean `llm_input` containing ONLY uncached items (omit empty keys!) ---
+    need_indexes_llm = "price_changes" in enabled_sections and has_indexes and cached_indexes_note is None
+    llm_input: dict[str, Any] = {}
+
+    if need_indexes_llm or commodities_needing_notes:
+        needed_commodity_names = {c["name"] for c in commodities_needing_notes}
+        llm_input["market_data"] = [
             {
                 "name": m["name"], "ticker": m["ticker"], "group": m["group"],
                 "open_price": m.get("open_price"), "abs_change": m.get("abs_change"),
-                "change_pct": m.get("change_pct"), "data_ok": m.get("data_ok"),
+                "change_pct": m.get("change_pct"),
             }
             for m in user_market_data
-        ],
-        "indexes_articles_in_window": [
-            {"title": a.get("title", ""), "source": _source_label(a), "published": a.get("published", ""), "snippet": (a.get("snippet", "") or "")[:500]}
-            for a in indexes_articles
-        ],
-        "commodities_needing_notes": commodities_needing_notes,
-        "selected_economic_events": [
-            {"idx": i, "region": e.get("region"), "source": _source_label(e), "published": e.get("published"), "title": e.get("title"), "snippet": e.get("snippet", ""), "full_text": e.get("full_text", "")}
-            for i, e in enumerate(enriched_econ, 1)
-        ],
-        "selected_stories": [
-            {"idx": i, "topic": s.get("topic"), "region": s.get("region"), "source": _source_label(s), "published": s.get("published"), "title": s.get("title"), "snippet": s.get("snippet", ""), "full_text": s.get("full_text", "")}
-            for i, s in enumerate(enriched_stories, 1)
-        ],
-        "featured_stock_input": (
+            if m.get("data_ok")
+            and ((need_indexes_llm and m.get("group") == "index") or m.get("name") in needed_commodity_names)
+        ]
+    if need_indexes_llm:
+        llm_input["indexes_articles_in_window"] = [
             {
-                "ticker": enriched_featured_stock.get("ticker"),
-                "source": _source_label(enriched_featured_stock),
-                "published": enriched_featured_stock.get("published"),
-                "title": enriched_featured_stock.get("title"),
-                "snippet": enriched_featured_stock.get("snippet", ""),
-                "full_text": enriched_featured_stock.get("full_text", ""),
-                "verified_quote": stock_quote,
+                "title": a.get("title", ""),
+                "source": _source_label(a),
+                "snippet": (a.get("snippet", "") or "")[:MARKET_SNIPPET_CHARS],
             }
-            if enriched_featured_stock
-            else None
-        ),
-        "other_movers_input": [
-            {"idx": i, "ticker": mv.get("ticker"), "source": _source_label(mv), "title": mv.get("title"), "snippet": mv.get("snippet", ""), "full_text": mv.get("full_text", "")}
+            for a in indexes_articles
+        ]
+    if commodities_needing_notes:
+        llm_input["commodities_needing_notes"] = commodities_needing_notes
+    if enriched_econ:
+        llm_input["selected_economic_events"] = [
+            _compact_article_input(e, idx=i, extra={"region": e.get("region")}, max_fulltext=FULLTEXT_BUDGET_ECON)
+            for i, e in enumerate(enriched_econ, 1)
+        ]
+    if enriched_stories:
+        llm_input["selected_stories"] = [
+            _compact_article_input(s, idx=i, extra={"topic": s.get("topic"), "region": s.get("region")}, max_fulltext=FULLTEXT_BUDGET_STORY)
+            for i, s in enumerate(enriched_stories, 1)
+        ]
+    if enriched_featured_stock:
+        llm_input["featured_stock_input"] = _compact_article_input(
+            enriched_featured_stock,
+            extra={"ticker": enriched_featured_stock.get("ticker"), "verified_quote": stock_quote},
+            max_fulltext=FULLTEXT_BUDGET_ECON,
+        )
+    if enriched_other_movers:
+        llm_input["other_movers_input"] = [
+            _compact_article_input(mv, idx=i, extra={"ticker": mv.get("ticker")}, max_fulltext=FULLTEXT_BUDGET_MOVER)
             for i, mv in enumerate(enriched_other_movers, 1)
-        ],
-        "qualifying_sports_team_news": [
-            {"idx": i, "source": _source_label(s), "title": s.get("title"), "snippet": s.get("snippet", ""), "full_text": s.get("full_text", "")}
+        ]
+    if enriched_sports:
+        llm_input["qualifying_sports_team_news"] = [
+            _compact_article_input(s, idx=i, max_fulltext=FULLTEXT_BUDGET_SHORT)
             for i, s in enumerate(enriched_sports, 1)
-        ],
-        "qualifying_team_sales": [
-            {"idx": i, "source": _source_label(s), "title": s.get("title"), "snippet": s.get("snippet", ""), "full_text": s.get("full_text", "")}
+        ]
+    if enriched_sales:
+        llm_input["qualifying_team_sales"] = [
+            _compact_article_input(s, idx=i, max_fulltext=FULLTEXT_BUDGET_SHORT)
             for i, s in enumerate(enriched_sales, 1)
-        ],
-        "team_game_recaps": user_recaps,
-        "selected_misc_items": [
-            {"idx": i, "misc_category": m.get("misc_category") or "Culture", "source": _source_label(m), "title": m.get("title"), "snippet": m.get("snippet", ""), "full_text": m.get("full_text", "")}
+        ]
+    if uncached_recaps:
+        llm_input["team_game_recaps"] = uncached_recaps
+    if enriched_misc:
+        llm_input["selected_misc_items"] = [
+            _compact_article_input(m, idx=i, extra={"misc_category": m.get("misc_category") or "Culture"}, max_fulltext=FULLTEXT_BUDGET_SHORT)
             for i, m in enumerate(enriched_misc, 1)
-        ],
-    }
+        ]
 
+    total_components = cache_hits + cache_misses
     req_model = get_digest_model()
-    client = LLMClient(allow_lite_fallback=allow_lite_fallback)
-    sys_prompt = _build_digest_system_prompt(user)
-    user_prompt = (
-        "Generate the structured daily briefing JSON strictly from the inputs below:\n\n"
-        + json.dumps(llm_input, ensure_ascii=False, indent=2)
-    )
-    llm_out, model_used = client.complete_json(
-        prompt=user_prompt,
-        schema=DigestLLMOutput,
-        model=req_model,
-        system_instruction=sys_prompt,
-        temperature=0.2,
-        thinking_level="LOW",
-    )
 
-    chart_path = None
-    if enriched_featured_stock and llm_out.stock_of_the_day is not None:
-        resolved_tkr_init = (llm_out.stock_of_the_day.ticker or enriched_featured_stock.get("ticker") or "").strip().upper()
-        chart_path = generate_stock_chart(resolved_tkr_init) if resolved_tkr_init else None
-
-    def _assemble_digest(out_obj: DigestLLMOutput) -> dict[str, Any]:
+    def _assemble_new_only(out_obj: DigestLLMOutput) -> dict[str, Any]:
+        """Assemble ONLY newly synthesized items so fact-checking checks just new LLM output."""
         llm_cnotes = {c.name: c for c in out_obj.commodity_notes}
-        ordered_cnotes = []
-        if "price_changes" in enabled_sections:
-            for m in user_market_data:
-                if m.get("group") != "commodity":
-                    continue
-                cname = m["name"]
-                if cname in deterministic_commodity_notes:
-                    note = deterministic_commodity_notes[cname]
-                    pot = ""
-                else:
-                    cobj = llm_cnotes.get(cname)
-                    note = cobj.cause_note.strip() if cobj else "No clear catalyst reported overnight."
-                    pot = (cobj.potential_reason or "").strip() if cobj else ""
-                    if "no clear catalyst" not in note.lower():
-                        pot = ""
-                ordered_cnotes.append({"name": cname, "ticker": m["ticker"], "cause_note": note, "potential_reason": pot})
+        new_cnotes = []
+        for c_req in commodities_needing_notes:
+            cname = c_req["name"]
+            cobj = llm_cnotes.get(cname)
+            note = cobj.cause_note.strip() if cobj else "No clear catalyst reported overnight."
+            pot = (cobj.potential_reason or "").strip() if cobj else ""
+            if "no clear catalyst" not in note.lower():
+                pot = ""
+            new_cnotes.append({"name": cname, "ticker": c_req.get("ticker") or "", "cause_note": note, "potential_reason": pot})
 
-        final_econ = []
+        new_econ = []
         for ev in out_obj.economic_events:
             if 1 <= ev.idx <= len(enriched_econ):
                 meta = enriched_econ[ev.idx - 1]
-                final_econ.append({
+                new_econ.append({
                     "id": meta["id"], "region": meta.get("region"), "region_tag": ev.region_tag.strip(),
                     "source_label": _source_label(meta), "link": meta.get("link", ""),
                     "event_title": ev.event_title.strip(), "summary": ev.summary.strip(),
                     "market_impact": ev.market_impact.strip(),
                 })
 
-        final_stories = []
+        new_stories = []
         for st in out_obj.stories:
             if 1 <= st.idx <= len(enriched_stories):
                 meta = enriched_stories[st.idx - 1]
-                final_stories.append({
+                new_stories.append({
                     "id": meta["id"], "topic": meta.get("topic"), "region": meta.get("region"),
                     "source_label": _source_label(meta), "link": meta.get("link", ""),
                     "headline": st.headline.strip(), "summary": st.summary.strip(), "analysis": st.analysis.strip(),
                 })
 
-        final_sports = []
+        new_sports = []
         for sp in out_obj.sports_team_news:
             if 1 <= sp.idx <= len(enriched_sports):
                 meta = enriched_sports[sp.idx - 1]
-                final_sports.append({
+                new_sports.append({
                     "id": meta["id"], "source_label": _source_label(meta), "link": meta.get("link", ""),
                     "headline": sp.headline.strip(), "summary": sp.summary.strip(), "analysis": sp.analysis.strip(),
                 })
 
-        final_sales = []
+        new_sales = []
         for ts in out_obj.sports_team_sales:
             if 1 <= ts.idx <= len(enriched_sales):
                 meta = enriched_sales[ts.idx - 1]
-                final_sales.append({
+                new_sales.append({
                     "id": meta["id"], "source_label": _source_label(meta), "link": meta.get("link", ""),
                     "headline": ts.headline.strip(), "summary": ts.summary.strip(), "analysis": ts.analysis.strip(),
                 })
 
-        final_recaps = [
+        new_recaps = [
             {"team": gr.team.strip(), "recap": gr.recap.strip()}
             for gr in out_obj.game_recaps
             if gr.recap.strip()
-        ] if user_recaps else []
+        ] if uncached_recaps else []
 
-        final_misc = []
+        new_misc = []
         for mc in out_obj.misc_items:
             if 1 <= mc.idx <= len(enriched_misc):
                 meta = enriched_misc[mc.idx - 1]
-                final_misc.append({
+                new_misc.append({
                     "id": meta["id"],
                     "category": mc.category.strip() or meta.get("misc_category") or "Culture",
                     "source_label": _source_label(meta),
@@ -580,87 +691,284 @@ def generate_for_user(
                     "takeaway": mc.takeaway.strip(),
                 })
 
-        final_stock_of_day = None
+        new_sotd = None
         if enriched_featured_stock and out_obj.stock_of_the_day is not None:
             fs = out_obj.stock_of_the_day
             resolved_ticker = (fs.ticker or enriched_featured_stock.get("ticker") or "").strip().upper()
-            final_stock_of_day = {
+            new_sotd = {
                 "id": enriched_featured_stock["id"], "company": fs.company.strip(), "ticker": resolved_ticker,
                 "source_label": _source_label(enriched_featured_stock), "link": enriched_featured_stock.get("link", ""),
                 "headline": fs.headline.strip(), "summary": fs.summary.strip(), "analysis": fs.analysis.strip(),
-                "verified_quote": stock_quote, "chart_file": chart_path.name if chart_path else None,
+                "verified_quote": stock_quote,
             }
 
-        final_other_movers = []
+        new_movers = []
         for mv in out_obj.other_movers:
             if 1 <= mv.idx <= len(enriched_other_movers):
                 meta = enriched_other_movers[mv.idx - 1]
-                final_other_movers.append({
+                new_movers.append({
                     "id": meta["id"], "company": mv.company.strip(),
                     "ticker": (mv.ticker or meta.get("ticker") or "").strip().upper(),
                     "source_label": _source_label(meta), "link": meta.get("link", ""), "note": mv.note.strip(),
                 })
 
         return {
-            "indexes_cause_note": out_obj.indexes_cause_note.strip() if ("price_changes" in enabled_sections and has_indexes) else "",
-            "commodity_notes": ordered_cnotes,
-            "economic_events": final_econ,
-            "stories": final_stories,
-            "stock_of_the_day": final_stock_of_day,
-            "other_movers": final_other_movers,
+            "indexes_cause_note": out_obj.indexes_cause_note.strip() if need_indexes_llm else "",
+            "commodity_notes": new_cnotes,
+            "economic_events": new_econ,
+            "stories": new_stories,
+            "stock_of_the_day": new_sotd,
+            "other_movers": new_movers,
             "sports": {
-                "team_news": final_sports,
-                "team_sales": final_sales,
-                "game_recaps": final_recaps,
+                "team_news": new_sports,
+                "team_sales": new_sales,
+                "game_recaps": new_recaps,
             },
-            "misc_items": final_misc,
+            "misc_items": new_misc,
         }
 
-    digest_obj = _assemble_digest(llm_out)
-
-    # Strict numeric fact check with 1 automatic self-correction retry
-    sections = extract_digest_text_sections(digest_obj)
-    fact_report = check_digest(
-        digest_sections=sections,
-        market_data=user_market_data,
-        supplied_articles=supplied_articles,
-        heat_game={"recaps": user_recaps} if user_recaps else None,
-        extra_numbers=[small_thresh],
-        stock_quote=stock_quote,
+    # --- 6. Call LLM ONLY if there are cache misses ---
+    needs_llm = any(
+        k in llm_input
+        for k in (
+            "indexes_articles_in_window",
+            "commodities_needing_notes",
+            "selected_economic_events",
+            "selected_stories",
+            "featured_stock_input",
+            "other_movers_input",
+            "qualifying_sports_team_news",
+            "qualifying_team_sales",
+            "team_game_recaps",
+            "selected_misc_items",
+        )
     )
-    if not fact_report["passed"]:
-        flagged_lines = "\n".join(
-            f"- ({fl['section']}) {fl['kind']} {fl['token']!r} in: ...{fl['context']}..."
-            for fl in fact_report["flagged"]
+
+    new_part: dict[str, Any] = {
+        "indexes_cause_note": "",
+        "commodity_notes": [],
+        "economic_events": [],
+        "stories": [],
+        "stock_of_the_day": None,
+        "other_movers": [],
+        "sports": {"team_news": [], "team_sales": [], "game_recaps": []},
+        "misc_items": [],
+    }
+    fact_report: dict[str, Any] = {"passed": True, "flagged_count": 0, "flagged": [], "from_component_cache": True}
+    model_used = "component-cache"
+
+    if not needs_llm:
+        print(f"  [COMPONENT CACHE] 100% cache hit ({cache_hits}/{total_components} components reused; 0 LLM tokens!)")
+    else:
+        print(f"  [COMPONENT CACHE] {cache_hits}/{total_components} cached; synthesizing {cache_misses} new component(s)...")
+        active_client = client or LLMClient(allow_lite_fallback=allow_lite_fallback)
+        sys_prompt = _build_digest_system_prompt(user)
+        user_prompt = (
+            "Generate the briefing JSON strictly from these inputs:\n"
+            + json.dumps(llm_input, ensure_ascii=False, separators=(",", ":"))
         )
-        print(f"  [FACT CHECK RETRY] {fact_report['flagged_count']} ungrounded figure(s); requesting correction...")
-        fix_prompt = (
-            "Your previous JSON draft failed our strict numeric fact-checker because the following "
-            "number(s) did not appear verbatim in the supplied inputs:\n"
-            f"{flagged_lines}\n\n"
-            "Return the FULL corrected JSON matching the exact same schema. Remove or rephrase any "
-            "ungrounded figure (or replace ONLY with an exact figure from the original inputs).\n\n"
-            "Previous draft JSON:\n" + llm_out.model_dump_json(indent=2)
-            + "\n\nOriginal supplied inputs:\n" + json.dumps(llm_input, ensure_ascii=False, indent=2)
-        )
-        llm_out, model_used = client.complete_json(
-            prompt=fix_prompt,
+        llm_out, model_used = active_client.complete_json(
+            prompt=user_prompt,
             schema=DigestLLMOutput,
-            model=model_used,
+            model=req_model,
             system_instruction=sys_prompt,
-            temperature=0.1,
+            temperature=0.2,
             thinking_level="LOW",
         )
-        digest_obj = _assemble_digest(llm_out)
-        sections = extract_digest_text_sections(digest_obj)
+        new_part = _assemble_new_only(llm_out)
+
+        # Strict numeric fact-check on newly synthesized sections
+        sections = extract_digest_text_sections(new_part)
         fact_report = check_digest(
             digest_sections=sections,
             market_data=user_market_data,
             supplied_articles=supplied_articles,
-            heat_game={"recaps": user_recaps} if user_recaps else None,
+            heat_game={"recaps": uncached_recaps} if uncached_recaps else None,
             extra_numbers=[small_thresh],
             stock_quote=stock_quote,
         )
+
+        # Surgical retry: resend ONLY the flagged section(s) + matching inputs (saves ~75-85% retry tokens!)
+        if not fact_report["passed"]:
+            flagged_lines = "\n".join(
+                f"- ({fl['section']}) {fl['kind']} {fl['token']!r} in: ...{fl['context']}..."
+                for fl in fact_report["flagged"]
+            )
+            flagged_names = " ".join(str(fl.get("section", "")).lower() for fl in fact_report["flagged"])
+            narrow_input: dict[str, Any] = {}
+            if "market_data" in llm_input and any(k in flagged_names for k in ("index", "commodity", "price", "stock")):
+                narrow_input["market_data"] = llm_input["market_data"]
+            section_to_input_key = [
+                ("index", "indexes_articles_in_window"),
+                ("commodity", "commodities_needing_notes"),
+                ("econ", "selected_economic_events"),
+                ("story", "selected_stories"),
+                ("stock", "featured_stock_input"),
+                ("mover", "other_movers_input"),
+                ("sport", "qualifying_sports_team_news"),
+                ("sale", "qualifying_team_sales"),
+                ("recap", "team_game_recaps"),
+                ("misc", "selected_misc_items"),
+            ]
+            for hint, inp_key in section_to_input_key:
+                if hint in flagged_names and inp_key in llm_input:
+                    narrow_input[inp_key] = llm_input[inp_key]
+            if not narrow_input:
+                narrow_input = llm_input
+
+            print(f"  [FACT CHECK RETRY] {fact_report['flagged_count']} ungrounded figure(s); requesting surgical correction ({len(narrow_input)} section(s))...")
+            fix_prompt = (
+                "Fix ONLY the ungrounded number(s) flagged below (remove or replace ONLY with exact figures from the inputs; keep all other items identical):\n"
+                f"{flagged_lines}\n\n"
+                "Draft JSON:\n" + llm_out.model_dump_json(exclude_defaults=True)
+                + "\n\nRelevant source inputs:\n" + json.dumps(narrow_input, ensure_ascii=False, separators=(",", ":"))
+            )
+            llm_out, model_used = active_client.complete_json(
+                prompt=fix_prompt,
+                schema=DigestLLMOutput,
+                model=model_used,
+                system_instruction=sys_prompt,
+                temperature=0.1,
+                thinking_level="LOW",
+            )
+            new_part = _assemble_new_only(llm_out)
+            sections = extract_digest_text_sections(new_part)
+            fact_report = check_digest(
+                digest_sections=sections,
+                market_data=user_market_data,
+                supplied_articles=supplied_articles,
+                heat_game={"recaps": uncached_recaps} if uncached_recaps else None,
+                extra_numbers=[small_thresh],
+                stock_quote=stock_quote,
+            )
+
+        # Persist newly fact-checked components into shared `daily_story_cards` for all other subscribers!
+        if fact_report.get("passed") and use_component_cache:
+            cards_to_save: list[tuple[str, str, dict[str, Any]]] = []
+            if need_indexes_llm and new_part.get("indexes_cause_note"):
+                cards_to_save.append(("indexes", indexes_cache_key, {"indexes_cause_note": new_part["indexes_cause_note"]}))
+            for cn in new_part.get("commodity_notes") or []:
+                cards_to_save.append((
+                    "commodity",
+                    f"{cn['name'].lower()}:{market_slot}",
+                    {"cause_note": cn["cause_note"], "potential_reason": cn.get("potential_reason", "")},
+                ))
+            for ev in new_part.get("economic_events") or []:
+                if ev.get("id"):
+                    cards_to_save.append(("econ", str(ev["id"]), ev))
+            for st in new_part.get("stories") or []:
+                if st.get("id"):
+                    cards_to_save.append(("story", str(st["id"]), st))
+            if isinstance(new_part.get("stock_of_the_day"), dict) and new_part["stock_of_the_day"].get("id"):
+                cards_to_save.append(("sotd", str(new_part["stock_of_the_day"]["id"]), new_part["stock_of_the_day"]))
+            for mv in new_part.get("other_movers") or []:
+                if mv.get("id"):
+                    cards_to_save.append(("mover", str(mv["id"]), mv))
+            for sp in (new_part.get("sports") or {}).get("team_news") or []:
+                if sp.get("id"):
+                    cards_to_save.append(("sports", str(sp["id"]), sp))
+            for ts in (new_part.get("sports") or {}).get("team_sales") or []:
+                if ts.get("id"):
+                    cards_to_save.append(("sales", str(ts["id"]), ts))
+            for gr in (new_part.get("sports") or {}).get("game_recaps") or []:
+                tkey = str(gr.get("team") or "").strip().lower()
+                if tkey:
+                    cards_to_save.append(("recap", tkey, gr))
+            for mc in new_part.get("misc_items") or []:
+                if mc.get("id"):
+                    cards_to_save.append(("misc", str(mc["id"]), mc))
+
+            if cards_to_save:
+                try:
+                    from db_store import save_story_cards_db
+
+                    save_story_cards_db(ed_date, cards_to_save, model_used=model_used)
+                except Exception:
+                    pass
+
+    # --- 7. Merge cached + newly synthesized components in exact original user-ranked order ---
+    new_cnotes_by_name = {c["name"]: c for c in (new_part.get("commodity_notes") or [])}
+    ordered_cnotes = []
+    if "price_changes" in enabled_sections:
+        for m in user_market_data:
+            if m.get("group") != "commodity":
+                continue
+            cname = m["name"]
+            if cname in deterministic_commodity_notes:
+                note = deterministic_commodity_notes[cname]
+                pot = ""
+            elif cname in cached_commodity_notes:
+                note = cached_commodity_notes[cname]["cause_note"]
+                pot = cached_commodity_notes[cname].get("potential_reason", "")
+            elif cname in new_cnotes_by_name:
+                note = new_cnotes_by_name[cname]["cause_note"]
+                pot = new_cnotes_by_name[cname].get("potential_reason", "")
+            else:
+                note = "No clear catalyst reported overnight."
+                pot = ""
+            ordered_cnotes.append({"name": cname, "ticker": m["ticker"], "cause_note": note, "potential_reason": pot})
+
+    def _merge_ordered(orig_list: list[dict[str, Any]], cached_map: dict[str, dict[str, Any]], new_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        new_by_id = {str(x.get("id") or ""): x for x in new_list if x.get("id")}
+        merged = []
+        for orig in orig_list:
+            oid = str(orig.get("id") or "")
+            if oid in cached_map:
+                merged.append(cached_map[oid])
+            elif oid in new_by_id:
+                merged.append(new_by_id[oid])
+        return merged
+
+    final_econ = _merge_ordered(selected_econ, cached_econ_map, new_part.get("economic_events") or [])
+    final_stories = _merge_ordered(selected_stories, cached_story_map, new_part.get("stories") or [])
+    final_movers = _merge_ordered(other_movers_raw, cached_mover_map, new_part.get("other_movers") or [])
+    final_sports = _merge_ordered(qual_sports, cached_sports_map, (new_part.get("sports") or {}).get("team_news") or [])
+    final_sales = _merge_ordered(qual_sales, cached_sales_map, (new_part.get("sports") or {}).get("team_sales") or [])
+    final_misc = _merge_ordered(qual_misc, cached_misc_map, new_part.get("misc_items") or [])
+
+    new_recaps_by_team = {
+        str(gr.get("team") or "").strip().lower(): gr
+        for gr in ((new_part.get("sports") or {}).get("game_recaps") or [])
+    }
+    final_recaps = []
+    for rc in user_recaps:
+        tkey = str(rc.get("team") or "").strip().lower()
+        if tkey in cached_recap_map:
+            final_recaps.append(cached_recap_map[tkey])
+        elif tkey in new_recaps_by_team:
+            final_recaps.append(new_recaps_by_team[tkey])
+
+    final_stock_of_day = cached_sotd or new_part.get("stock_of_the_day")
+    if isinstance(final_stock_of_day, dict):
+        final_stock_of_day = dict(final_stock_of_day)
+        resolved_tkr = (final_stock_of_day.get("ticker") or (featured_stock_raw or {}).get("ticker") or "").strip().upper()
+        chart_path = generate_stock_chart(resolved_tkr) if resolved_tkr else None
+        final_stock_of_day["chart_file"] = chart_path.name if chart_path else None
+        if stock_quote and not final_stock_of_day.get("verified_quote"):
+            final_stock_of_day["verified_quote"] = stock_quote
+
+    final_indexes_note = ""
+    if "price_changes" in enabled_sections and has_indexes:
+        final_indexes_note = (
+            cached_indexes_note
+            if cached_indexes_note is not None
+            else (new_part.get("indexes_cause_note") or "")
+        )
+
+    digest_obj = {
+        "indexes_cause_note": final_indexes_note,
+        "commodity_notes": ordered_cnotes,
+        "economic_events": final_econ,
+        "stories": final_stories,
+        "stock_of_the_day": final_stock_of_day,
+        "other_movers": final_movers,
+        "sports": {
+            "team_news": final_sports,
+            "team_sales": final_sales,
+            "game_recaps": final_recaps,
+        },
+        "misc_items": final_misc,
+    }
 
     payload = {
         "generated_at_et": datetime.now(NY_TZ).isoformat(),
@@ -682,6 +990,7 @@ def generate_for_user(
         "stock_quote": stock_quote,
         "supplied_articles": supplied_articles,
         "extra_allowed_numbers": [small_thresh],
+        "component_cache_stats": {"hits": cache_hits, "misses": cache_misses},
     }
     return payload, fact_report, model_used
 

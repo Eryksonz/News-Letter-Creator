@@ -919,18 +919,13 @@ function buildFallbackEntries(profile: NewsletterProfile): RawFeedEntry[] {
 
 async function curateAndAnalyzeWithGemini(
   candidates: StoryItem[],
-  profile: NewsletterProfile
+  _profile?: NewsletterProfile
 ): Promise<{
   results: Map<string, EnrichmentEntry>;
   usedAi: boolean;
 }> {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   const now = Date.now();
-  const ignoreSig = crypto
-    .createHash("sha1")
-    .update((profile.ignore || []).join("|").toLowerCase())
-    .digest("hex")
-    .slice(0, 8);
 
   const results = new Map<string, EnrichmentEntry>();
   const memoryMissed: StoryItem[] = [];
@@ -948,7 +943,9 @@ async function curateAndAnalyzeWithGemini(
       continue;
     }
 
-    const cacheKey = `v2:${item.id}:${ignoreSig}`;
+    // User-agnostic cache key: personal ignore lists are already applied deterministically
+    // before this function runs, so 100% of subscribers share enriched story takeaways!
+    const cacheKey = `v3:${item.id}`;
     const hit = ENRICHMENT_CACHE.get(cacheKey);
     if (hit && now - hit.fetchedAt < ENRICHMENT_TTL_MS) {
       results.set(item.id, hit);
@@ -957,15 +954,15 @@ async function curateAndAnalyzeWithGemini(
     }
   }
 
-  // Shared Neon Postgres cache across serverless containers & users (6h TTL)
+  // Shared Neon Postgres cache across serverless containers & ALL users (6h TTL)
   const uncached: StoryItem[] = [];
   if (memoryMissed.length > 0) {
     const dbHits = await getStoryEnrichmentsFromDb(
-      memoryMissed.map((it) => `v2:${it.id}:${ignoreSig}`),
+      memoryMissed.map((it) => `v3:${it.id}`),
       6
     );
     for (const item of memoryMissed) {
-      const cacheKey = `v2:${item.id}:${ignoreSig}`;
+      const cacheKey = `v3:${item.id}`;
       const row = dbHits.get(cacheKey);
       if (row) {
         const entry: EnrichmentEntry = {
@@ -993,46 +990,22 @@ async function curateAndAnalyzeWithGemini(
     return { results, usedAi: false };
   }
 
-  const batch = uncached.slice(0, 22);
-
-  const topicsDesc = profile.topics
-    .map(
-      (t) =>
-        `- ${t.name} (${Math.round(t.weight * 100)}% weight): ${(t.focus || []).slice(0, 2).join("; ")}`
-    )
-    .join("\n");
-  const ignoreDesc = (profile.ignore || []).map((x) => `- ${x}`).join("\n");
+  const batch = uncached.slice(0, 16);
 
   const itemsText = batch
     .map(
       (s, i) =>
-        `[${i + 1}] Topic: ${s.topic} | Source: ${s.source}\nTitle: ${s.title}\nSnippet: ${s.summary}`
+        `[${i + 1}] ${s.topic}|${s.source}|${s.title}\n${s.summary.slice(0, 220)}`
     )
-    .join("\n\n");
+    .join("\n");
 
-  const systemInstruction = `You are a strict Financial Times / Wall Street Journal managing editor curating a personalized executive briefing and "More Stories" feed.
-
-YOUR TWO JOBS FOR EACH CANDIDATE STORY:
-1. RUTHLESSLY FILTER OUT SLOP (set keep=false, qualityScore<=4):
-   - REJECT personal finance advice columns ("The Moneyist", reader letters, retirement/estate advice, budgeting tips, side hustles).
-   - REJECT weekend roundups, digest lists ("Weekend Reads", "5 things to know"), podcasts, video teasers, TV punditry (Cramer, talking heads).
-   - REJECT routine consumer gadget reviews, shopping deals, promo guides, unboxing, software minor patch notes.
-   - REJECT celebrity gossip, viral social media drama, unsourced rumors, thin clickbait, or fluff that has no real business, economic, policy, or industry substance.
-   - REJECT anything matching the reader's Ignore List:
-${ignoreDesc || "- pop culture gossip, unsourced rumors, routine gadget reviews"}
-   - KEEP ONLY substantive, factual reporting on real events, deals, earnings, policy, infrastructure, research, regulation, or meaningful industry shifts (qualityScore 6-10).
-
-2. WRITE A CRISP SUMMARY AND AN IN-DEPTH TAKEAWAY (for every kept story):
-   - cleanSummary: 2 neutral, fact-dense sentences summarizing what happened based STRICTLY on the Title and Snippet (never invent numbers, dates, or quotes not in the input).
-   - insight: 4 thorough, plain-English analytical sentences (3 to 5 sentences, aiming squarely for 4) that read like an FT Lex or institutional desk note:
-     (1) explain the underlying structural driver or catalyst behind the move,
-     (2) unpack the business, financial, or market mechanism (margins, pricing power, capital allocation, balance sheets, or regulatory leverage),
-     (3) place it in broader sector or macro context (how competitors, peers, or policymakers are positioned), and
-     (4) spell out concrete second-order knock-on effects or what signals to watch next.
-     Ground every claim in the story's facts with ZERO invented numbers and ZERO generic filler like "This is an important development to watch."
-
-READER'S ACTIVE TOPICS:
-${topicsDesc}`;
+  const systemInstruction = `Strict FT/WSJ managing editor curating an executive news feed.
+1. FILTER SLOP (keep=false, qualityScore<=4; OMIT cleanSummary and insight when keep=false):
+   Reject personal-finance advice ("Moneyist", retirement/estate letters, budgeting), roundups ("Weekend Reads", "5 things"), podcasts/videos, TV punditry (Cramer), gadget reviews/deals/coupons, celebrity gossip, rumors, clickbait.
+   Keep only substantive factual reporting on real deals, earnings, policy, macro, infrastructure, research, regulation, or industry shifts (qualityScore 6-10).
+2. FOR KEPT STORIES ONLY:
+   - cleanSummary: 2 neutral, fact-dense sentences strictly grounded in title/snippet (zero invented figures).
+   - insight: 4 thorough plain-English analytical sentences (FT Lex desk note): (1) underlying catalyst/driver, (2) business/financial mechanism (margins, pricing, capex, balance sheet, or regulation), (3) sector/macro/peer positioning, (4) concrete second-order effects or signals to watch. Zero invented numbers, zero generic filler.`;
 
   const responseSchema = {
     type: Type.OBJECT,
@@ -1075,13 +1048,14 @@ ${topicsDesc}`;
     for (const row of items) {
       const story = batch[row.idx - 1];
       if (!story) continue;
-      const cacheKey = `v2:${story.id}:${ignoreSig}`;
+      const cacheKey = `v3:${story.id}`;
+      const keep = Boolean(row.keep) && Number(row.qualityScore || 0) >= 6;
       const entry: EnrichmentEntry = {
         fetchedAt: now,
-        keep: Boolean(row.keep) && Number(row.qualityScore || 0) >= 6,
+        keep,
         qualityScore: Math.max(0, Math.min(10, Math.round(Number(row.qualityScore || 0)))),
-        cleanSummary: row.cleanSummary?.trim() || undefined,
-        insight: row.insight?.trim() || undefined,
+        cleanSummary: keep ? row.cleanSummary?.trim() || undefined : undefined,
+        insight: keep ? row.insight?.trim() || undefined : undefined,
       };
       ENRICHMENT_CACHE.set(cacheKey, entry);
       results.set(story.id, entry);
@@ -1353,18 +1327,19 @@ export async function getPersonalizedStories(
     return Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
   });
 
-  // Select top balanced candidate pool (~22 stories) for Layer 2 AI Editorial Gatekeeper & In-Depth Takeaway
+  // Select top balanced candidate pool (18 stories) for Layer 2 AI Editorial Gatekeeper & In-Depth Takeaway
   // Enforce publisher diversity so no single outlet (e.g., WSJ) floods the candidate pool
+  const POOL_LIMIT = 18;
   const poolForAi: StoryItem[] = [];
   const poolIds = new Set<string>();
-  const perTopicQuota = Math.max(5, Math.ceil(22 / Math.max(1, profile.topics.length)));
+  const perTopicQuota = Math.max(4, Math.ceil(POOL_LIMIT / Math.max(1, profile.topics.length)));
   const topicPoolCount = new Map<string, number>();
   const poolPubCount = new Map<string, number>();
   const poolTopicPubCount = new Map<string, number>();
 
   // Pass 1: diverse publishers (max 2 per publisher per topic, max 4 per publisher overall)
   for (const item of preFilteredItems) {
-    if (poolForAi.length >= 22) break;
+    if (poolForAi.length >= POOL_LIMIT) break;
     const key = item.topic.toLowerCase();
     const pub = normalizePublisherFamily(item.source);
     const tpKey = `${key}:${pub}`;
@@ -1383,7 +1358,7 @@ export async function getPersonalizedStories(
   }
   // Pass 2: fill any remaining topic quota if unique publishers ran out
   for (const item of preFilteredItems) {
-    if (poolForAi.length >= 22) break;
+    if (poolForAi.length >= POOL_LIMIT) break;
     if (poolIds.has(item.id)) continue;
     const key = item.topic.toLowerCase();
     const cur = topicPoolCount.get(key) || 0;
@@ -1393,9 +1368,9 @@ export async function getPersonalizedStories(
       topicPoolCount.set(key, cur + 1);
     }
   }
-  // Pass 3: top up to 22 overall
+  // Pass 3: top up to POOL_LIMIT overall
   for (const item of preFilteredItems) {
-    if (poolForAi.length >= 22) break;
+    if (poolForAi.length >= POOL_LIMIT) break;
     if (!poolIds.has(item.id)) {
       poolForAi.push(item);
       poolIds.add(item.id);
