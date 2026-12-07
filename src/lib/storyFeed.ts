@@ -983,15 +983,16 @@ async function curateAndAnalyzeWithGemini(
     }
   }
 
+  const groqKey = (process.env.GROQ_API_KEY || "").trim();
+
   if (uncached.length === 0) {
-    return { results, usedAi: Boolean(apiKey) };
+    return { results, usedAi: Boolean(apiKey || groqKey) };
   }
 
-  if (!apiKey) {
+  if (!apiKey && !groqKey) {
     return { results, usedAi: false };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
   const batch = uncached.slice(0, 22);
 
   const topicsDesc = profile.topics
@@ -1054,68 +1055,132 @@ ${topicsDesc}`;
     required: ["items"],
   };
 
-  for (const model of CURATION_MODEL_CHAIN) {
-    try {
-      const resp = await ai.models.generateContent({
-        model,
-        contents: `Evaluate and analyze these ${batch.length} stories:\n\n${itemsText}`,
-        config: {
-          systemInstruction,
-          temperature: 0.2,
-          responseMimeType: "application/json",
-          responseSchema,
-        },
-      });
+  const applyParsedItems = async (
+    items: Array<{
+      idx: number;
+      keep: boolean;
+      qualityScore: number;
+      cleanSummary?: string;
+      insight?: string;
+    }>
+  ) => {
+    const toPersist: Array<{
+      cacheKey: string;
+      keep: boolean;
+      qualityScore: number;
+      cleanSummary?: string;
+      insight?: string;
+    }> = [];
 
-      const raw = (resp.text || "").trim();
-      if (!raw) throw new Error("Empty curation response");
-      const parsed = JSON.parse(raw) as {
-        items?: Array<{
-          idx: number;
-          keep: boolean;
-          qualityScore: number;
-          cleanSummary?: string;
-          insight?: string;
-        }>;
+    for (const row of items) {
+      const story = batch[row.idx - 1];
+      if (!story) continue;
+      const cacheKey = `v2:${story.id}:${ignoreSig}`;
+      const entry: EnrichmentEntry = {
+        fetchedAt: now,
+        keep: Boolean(row.keep) && Number(row.qualityScore || 0) >= 6,
+        qualityScore: Math.max(0, Math.min(10, Math.round(Number(row.qualityScore || 0)))),
+        cleanSummary: row.cleanSummary?.trim() || undefined,
+        insight: row.insight?.trim() || undefined,
       };
+      ENRICHMENT_CACHE.set(cacheKey, entry);
+      results.set(story.id, entry);
+      toPersist.push({
+        cacheKey,
+        keep: entry.keep,
+        qualityScore: entry.qualityScore,
+        cleanSummary: entry.cleanSummary,
+        insight: entry.insight,
+      });
+    }
 
-      if (!Array.isArray(parsed.items)) throw new Error("Missing items array");
+    await upsertStoryEnrichmentsToDb(toPersist);
+  };
 
-      const toPersist: Array<{
-        cacheKey: string;
-        keep: boolean;
-        qualityScore: number;
-        cleanSummary?: string;
-        insight?: string;
-      }> = [];
-
-      for (const row of parsed.items) {
-        const story = batch[row.idx - 1];
-        if (!story) continue;
-        const cacheKey = `v2:${story.id}:${ignoreSig}`;
-        const entry: EnrichmentEntry = {
-          fetchedAt: now,
-          keep: Boolean(row.keep) && Number(row.qualityScore || 0) >= 6,
-          qualityScore: Math.max(0, Math.min(10, Math.round(Number(row.qualityScore || 0)))),
-          cleanSummary: row.cleanSummary?.trim() || undefined,
-          insight: row.insight?.trim() || undefined,
-        };
-        ENRICHMENT_CACHE.set(cacheKey, entry);
-        results.set(story.id, entry);
-        toPersist.push({
-          cacheKey,
-          keep: entry.keep,
-          qualityScore: entry.qualityScore,
-          cleanSummary: entry.cleanSummary,
-          insight: entry.insight,
+  if (apiKey) {
+    const ai = new GoogleGenAI({ apiKey });
+    for (const model of CURATION_MODEL_CHAIN) {
+      try {
+        const resp = await ai.models.generateContent({
+          model,
+          contents: `Evaluate and analyze these ${batch.length} stories:\n\n${itemsText}`,
+          config: {
+            systemInstruction,
+            temperature: 0.2,
+            responseMimeType: "application/json",
+            responseSchema,
+          },
         });
+
+        const raw = (resp.text || "").trim();
+        if (!raw) throw new Error("Empty curation response");
+        const parsed = JSON.parse(raw) as {
+          items?: Array<{
+            idx: number;
+            keep: boolean;
+            qualityScore: number;
+            cleanSummary?: string;
+            insight?: string;
+          }>;
+        };
+
+        if (!Array.isArray(parsed.items)) throw new Error("Missing items array");
+        await applyParsedItems(parsed.items);
+        return { results, usedAi: true };
+      } catch {
+        continue;
       }
+    }
+  }
 
-      await upsertStoryEnrichmentsToDb(toPersist);
-
-      return { results, usedAi: true };
-    } catch {
-      continue;
+  // Automatic free-tier failover to Groq when Gemini is busy or rate-limited
+  if (groqKey) {
+    for (const gModel of ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]) {
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: gModel,
+            temperature: 0.2,
+            response_format: { type: "json_object" },
+            messages: [
+              {
+                role: "system",
+                content: `${systemInstruction}\n\nReturn ONLY a JSON object with shape {"items":[{"idx":1,"keep":true,"qualityScore":8,"cleanSummary":"...","insight":"..."}]}.`,
+              },
+              {
+                role: "user",
+                content: `Evaluate and analyze these ${batch.length} stories:\n\n${itemsText}`,
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!res.ok) continue;
+        const json = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const raw = (json.choices?.[0]?.message?.content || "").trim();
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as {
+          items?: Array<{
+            idx: number;
+            keep: boolean;
+            qualityScore: number;
+            cleanSummary?: string;
+            insight?: string;
+          }>;
+        };
+        if (!Array.isArray(parsed.items)) continue;
+        await applyParsedItems(parsed.items);
+        return { results, usedAi: true };
+      } catch {
+        continue;
+      }
     }
   }
 
