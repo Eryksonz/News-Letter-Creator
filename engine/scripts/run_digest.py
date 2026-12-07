@@ -148,7 +148,7 @@ def main() -> None:
         choices=["window", "edt_only", "est_only", "trading_day_only"],
         default="trading_day_only",
     )
-    parser.add_argument("--batch-size", type=int, default=25)
+    parser.add_argument("--batch-size", type=int, default=60)
     parser.add_argument("--allow-lite-fallback", action="store_true", default=True)
     parser.add_argument("--no-lite-fallback", dest="allow_lite_fallback", action="store_false")
     args = parser.parse_args()

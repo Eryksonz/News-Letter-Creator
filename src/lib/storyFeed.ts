@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
+import { getStoryEnrichmentsFromDb, upsertStoryEnrichmentsToDb } from "./db";
 import type { NewsletterProfile, StoryFeedResponse, StoryItem } from "./types";
 
 const CURATION_MODEL_CHAIN = [
@@ -932,7 +933,7 @@ async function curateAndAnalyzeWithGemini(
     .slice(0, 8);
 
   const results = new Map<string, EnrichmentEntry>();
-  const uncached: StoryItem[] = [];
+  const memoryMissed: StoryItem[] = [];
 
   for (const item of candidates) {
     // Curated fallback items already have editorial analysis
@@ -952,7 +953,33 @@ async function curateAndAnalyzeWithGemini(
     if (hit && now - hit.fetchedAt < ENRICHMENT_TTL_MS) {
       results.set(item.id, hit);
     } else {
-      uncached.push(item);
+      memoryMissed.push(item);
+    }
+  }
+
+  // Shared Neon Postgres cache across serverless containers & users (6h TTL)
+  const uncached: StoryItem[] = [];
+  if (memoryMissed.length > 0) {
+    const dbHits = await getStoryEnrichmentsFromDb(
+      memoryMissed.map((it) => `v2:${it.id}:${ignoreSig}`),
+      6
+    );
+    for (const item of memoryMissed) {
+      const cacheKey = `v2:${item.id}:${ignoreSig}`;
+      const row = dbHits.get(cacheKey);
+      if (row) {
+        const entry: EnrichmentEntry = {
+          fetchedAt: now,
+          keep: Boolean(row.keep),
+          qualityScore: Number(row.quality_score || 0),
+          cleanSummary: row.clean_summary || undefined,
+          insight: row.insight || undefined,
+        };
+        ENRICHMENT_CACHE.set(cacheKey, entry);
+        results.set(item.id, entry);
+      } else {
+        uncached.push(item);
+      }
     }
   }
 
@@ -1054,9 +1081,18 @@ ${topicsDesc}`;
 
       if (!Array.isArray(parsed.items)) throw new Error("Missing items array");
 
+      const toPersist: Array<{
+        cacheKey: string;
+        keep: boolean;
+        qualityScore: number;
+        cleanSummary?: string;
+        insight?: string;
+      }> = [];
+
       for (const row of parsed.items) {
         const story = batch[row.idx - 1];
         if (!story) continue;
+        const cacheKey = `v2:${story.id}:${ignoreSig}`;
         const entry: EnrichmentEntry = {
           fetchedAt: now,
           keep: Boolean(row.keep) && Number(row.qualityScore || 0) >= 6,
@@ -1064,9 +1100,18 @@ ${topicsDesc}`;
           cleanSummary: row.cleanSummary?.trim() || undefined,
           insight: row.insight?.trim() || undefined,
         };
-        ENRICHMENT_CACHE.set(`v2:${story.id}:${ignoreSig}`, entry);
+        ENRICHMENT_CACHE.set(cacheKey, entry);
         results.set(story.id, entry);
+        toPersist.push({
+          cacheKey,
+          keep: entry.keep,
+          qualityScore: entry.qualityScore,
+          cleanSummary: entry.cleanSummary,
+          insight: entry.insight,
+        });
       }
+
+      await upsertStoryEnrichmentsToDb(toPersist);
 
       return { results, usedAi: true };
     } catch {

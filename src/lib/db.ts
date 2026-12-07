@@ -273,6 +273,15 @@ export async function ensureSchema(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(subscriber_email, article_key)
     );
+
+    CREATE TABLE IF NOT EXISTS story_enrichment_cache (
+      cache_key TEXT PRIMARY KEY,
+      keep BOOLEAN NOT NULL,
+      quality_score INT NOT NULL,
+      clean_summary TEXT,
+      insight TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   schemaReady = true;
 }
@@ -1473,4 +1482,68 @@ export async function toggleSavedStory(
   db.saved_stories[subscriberId] = next;
   writeLocalDb(db);
   return { saved: !exists, stories: next };
+}
+
+export interface StoredStoryEnrichment {
+  cache_key: string;
+  keep: boolean;
+  quality_score: number;
+  clean_summary: string | null;
+  insight: string | null;
+  updated_at: string;
+}
+
+export async function getStoryEnrichmentsFromDb(
+  cacheKeys: string[],
+  maxAgeHours = 6
+): Promise<Map<string, StoredStoryEnrichment>> {
+  const out = new Map<string, StoredStoryEnrichment>();
+  if (!HAS_POSTGRES || cacheKeys.length === 0) return out;
+  try {
+    await ensureSchema();
+    const res = await getDbPool().query<StoredStoryEnrichment>(
+      `SELECT cache_key, keep, quality_score, clean_summary, insight, updated_at
+       FROM story_enrichment_cache
+       WHERE cache_key = ANY($1::text[])
+         AND updated_at >= NOW() - ($2::text || ' hours')::interval`,
+      [cacheKeys, String(maxAgeHours)]
+    );
+    for (const row of res.rows) {
+      out.set(row.cache_key, row);
+    }
+  } catch {
+    // Non-fatal cache miss
+  }
+  return out;
+}
+
+export async function upsertStoryEnrichmentsToDb(
+  entries: Array<{
+    cacheKey: string;
+    keep: boolean;
+    qualityScore: number;
+    cleanSummary?: string;
+    insight?: string;
+  }>
+): Promise<void> {
+  if (!HAS_POSTGRES || entries.length === 0) return;
+  try {
+    await ensureSchema();
+    const p = getDbPool();
+    for (const e of entries) {
+      await p.query(
+        `INSERT INTO story_enrichment_cache (cache_key, keep, quality_score, clean_summary, insight, updated_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())
+         ON CONFLICT (cache_key) DO UPDATE SET
+           keep = EXCLUDED.keep,
+           quality_score = EXCLUDED.quality_score,
+           clean_summary = EXCLUDED.clean_summary,
+           insight = EXCLUDED.insight,
+           updated_at = NOW()`,
+        [e.cacheKey, e.keep, e.qualityScore, e.cleanSummary || null, e.insight || null]
+      );
+    }
+  } catch {
+    // Non-fatal cache write error
+  }
 }

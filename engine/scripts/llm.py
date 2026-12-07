@@ -28,7 +28,7 @@ load_dotenv(REPO_ROOT / ".env", override=False)
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 DEFAULT_PROVIDER = "gemini"
-DEFAULT_SCORING_MODEL = "gemini-4-hydrogen"
+DEFAULT_SCORING_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_DIGEST_MODEL = "gemini-4-hydrogen"
 
 # Ordered by capability among active, non-deprecated non-lite Gemini models (verified Nov 2026).
@@ -43,6 +43,7 @@ FALLBACK_CHAIN = [
 LITE_FALLBACK_CHAIN = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
 ]
 
 EXCLUDED_MODEL_SUBSTRINGS = (
@@ -143,9 +144,12 @@ class LLMClient:
         include_lite: bool = False,
     ) -> str | None:
         skip = tried | self._exhausted_models | {current}
-        chain = list(FALLBACK_CHAIN)
-        if include_lite and self.allow_lite_fallback:
-            chain.extend(LITE_FALLBACK_CHAIN)
+        if include_lite and self.allow_lite_fallback and current in LITE_FALLBACK_CHAIN:
+            chain = list(LITE_FALLBACK_CHAIN) + list(FALLBACK_CHAIN)
+        else:
+            chain = list(FALLBACK_CHAIN)
+            if include_lite and self.allow_lite_fallback:
+                chain.extend(LITE_FALLBACK_CHAIN)
         for cand in chain:
             if cand not in skip:
                 return cand
@@ -171,7 +175,11 @@ class LLMClient:
     ):
         active_model = self._resolved_models.get(model_id, model_id)
         if active_model in self._exhausted_models:
-            nxt = self._next_fallback(active_model, set(), include_lite=False)
+            nxt = self._next_fallback(
+                active_model,
+                set(),
+                include_lite=(model_id in LITE_FALLBACK_CHAIN),
+            )
             if nxt:
                 active_model = nxt
         tried = {active_model}
@@ -274,9 +282,13 @@ class LLMClient:
                 if not retryable:
                     raise RuntimeError(f"Gemini API error (code={code}): {msg[:240]}") from None
 
-                # Fail over quickly on 5xx server overload (1 quick retry ~3.5s) while keeping
-                # full retries for 429 RPM throttling.
-                eff_max_retries = 1 if code in (500, 502, 503, 504) else max_retries
+                # Fail over quickly on 5xx server overload for primary Flash models (1 quick retry ~3.5s)
+                # so we try other models fast, but retry patiently (up to 3 attempts) on lite/last-resort models
+                # and on 429 RPM throttling.
+                if code in (500, 502, 503, 504):
+                    eff_max_retries = 3 if (in_emergency_lite or "lite" in active_model) else 1
+                else:
+                    eff_max_retries = max_retries
                 if attempts_on_current <= eff_max_retries:
                     api_delay = _extract_retry_delay_seconds(msg) if code == 429 else None
                     if api_delay is not None and api_delay <= 65:

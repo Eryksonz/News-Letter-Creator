@@ -74,7 +74,7 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || vars.NEXT_APP_URL }}
           NEWS_DIGEST_CONTACT: ${{ secrets.NEWS_DIGEST_CONTACT }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
-          SCORING_MODEL: ${{ vars.SCORING_MODEL || 'gemini-4-hydrogen' }}
+          SCORING_MODEL: ${{ vars.SCORING_MODEL || 'gemini-3.5-flash-lite' }}
           DIGEST_MODEL: ${{ vars.DIGEST_MODEL || 'gemini-4-hydrogen' }}
         run: |
           ARGS="--from-db"

@@ -663,6 +663,35 @@ def score_shared_pool(
         user_id="shared_pool",
     )
 
+    # Pre-cap unified item pool to the top 120 freshest, feed-balanced articles so scoring
+    # finishes in 2 fast batches instead of burning 14+ LLM calls on redundant RSS noise.
+    max_pool_items = 120
+    if len(items) > max_pool_items:
+        by_feed: dict[str, list[dict]] = {}
+        for it in sorted(
+            items,
+            key=lambda x: (-(x.get("tier") or 3), x.get("published") or ""),
+            reverse=True,
+        ):
+            src = it.get("source") or {}
+            fkey = (src.get("feed") or src.get("publisher") or it.get("category") or "other").strip().lower()
+            by_feed.setdefault(fkey, []).append(it)
+        balanced_items: list[dict] = []
+        feed_keys = list(by_feed.keys())
+        while len(balanced_items) < max_pool_items:
+            added_any = False
+            for fk in feed_keys:
+                bucket = by_feed[fk]
+                if bucket:
+                    balanced_items.append(bucket.pop(0))
+                    added_any = True
+                    if len(balanced_items) >= max_pool_items:
+                        break
+            if not added_any:
+                break
+        print(f"[SHARED SCORING] Trimmed {len(items)} raw items -> {len(balanced_items)} feed-balanced candidates across {len(feed_keys)} feeds.")
+        items = balanced_items
+
     req_scoring = get_scoring_model()
     num_batches = math.ceil(len(items) / batch_size)
     print(f"\n[SHARED SCORING] Scoring {len(items)} unified items ONCE across {num_batches} batch(es) for {len(users)} due subscriber(s)...")
