@@ -17,11 +17,12 @@ interface TopicWeightsPanelProps {
 }
 
 const SEGMENT_SHADES = [
-  "bg-[#171717] dark:bg-[#FAFAFA]",
-  "bg-[#525252] dark:bg-[#B5B5B5]",
-  "bg-[#8A8A8A] dark:bg-[#7A7A7A]",
-  "bg-[#B8B8B8] dark:bg-[#525252]",
-  "bg-[#D4D4D4] dark:bg-[#383838]",
+  "bg-[#18181B] dark:bg-[#F4F4F5]",
+  "bg-[#3B6FD8] dark:bg-[#60A5FA]",
+  "bg-[#0F8B78] dark:bg-[#34D399]",
+  "bg-[#D97757] dark:bg-[#E89274]",
+  "bg-[#7C6AE6] dark:bg-[#A395F7]",
+  "bg-[#C95B7A] dark:bg-[#E2819D]",
 ];
 
 const GEO_PRESETS = [

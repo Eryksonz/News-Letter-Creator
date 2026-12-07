@@ -81,12 +81,12 @@ const COMMON_TIMEZONES = [
 ];
 
 const SEGMENT_SHADES = [
-  "bg-[#18181B] dark:bg-[#FAFAFA]",
-  "bg-[#A8A29E] dark:bg-[#64748B]",
-  "bg-[#475569] dark:bg-[#D6D3D1]",
-  "bg-[#D6D3D1] dark:bg-[#44403C]",
-  "bg-[#78716C] dark:bg-[#94A3B8]",
-  "bg-[#CBD5E1] dark:bg-[#78716C]",
+  "bg-[#18181B] dark:bg-[#F4F4F5]",
+  "bg-[#3B6FD8] dark:bg-[#60A5FA]",
+  "bg-[#0F8B78] dark:bg-[#34D399]",
+  "bg-[#D97757] dark:bg-[#E89274]",
+  "bg-[#7C6AE6] dark:bg-[#A395F7]",
+  "bg-[#C95B7A] dark:bg-[#E2819D]",
 ];
 
 export function OnboardingWizard() {
