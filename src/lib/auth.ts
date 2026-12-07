@@ -26,6 +26,22 @@ function resolveBaseUrl(): string {
   return "http://localhost:3000";
 }
 
+function resolveTrustedOrigins(): string[] {
+  const base = resolveBaseUrl();
+  const origins = new Set<string>([base]);
+  try {
+    const parsed = new URL(base);
+    if (parsed.hostname.startsWith("www.")) {
+      origins.add(`${parsed.protocol}//${parsed.hostname.slice(4)}${parsed.port ? `:${parsed.port}` : ""}`);
+    } else if (parsed.hostname !== "localhost" && parsed.hostname.includes(".")) {
+      origins.add(`${parsed.protocol}//www.${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`);
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return Array.from(origins);
+}
+
 function resolveSecret(): string {
   return (
     (process.env.BETTER_AUTH_SECRET || "").trim() ||
@@ -49,7 +65,7 @@ export const auth = betterAuth({
   basePath: "/api/auth",
   secret: resolveSecret(),
   ...(HAS_POSTGRES ? { database: getDbPool() } : {}),
-  trustedOrigins: [resolveBaseUrl()],
+  trustedOrigins: resolveTrustedOrigins(),
 
   // Passwordless only — never store passwords
   emailAndPassword: {
