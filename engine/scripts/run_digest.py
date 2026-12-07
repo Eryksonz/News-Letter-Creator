@@ -367,6 +367,7 @@ def main() -> None:
                 payload,
                 target_read_minutes=u.target_read_minutes,
                 edition_date=ed_date,
+                scheduled_time_local=u.delivery_time_local,
             )
             record_digest_run_db(
                 subscriber_id=u.user_id if (args.from_db or args.user_id) else None,

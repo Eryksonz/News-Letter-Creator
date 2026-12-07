@@ -147,6 +147,7 @@ def render_digest_html(
     manage_url: str | None = None,
     unsubscribe_url: str | None = None,
     embed_mode: str = "data_uri",
+    late_notice: str | None = None,
 ) -> str:
     """Render structured digest payload into clean editorial Light/Dark mobile-friendly HTML."""
     sec_set = set(enabled_sections or [
@@ -427,6 +428,14 @@ def render_digest_html(
             )
         misc_section = _section_heading("Culture & Interests", top_margin=_top_m()) + "".join(misc_html)
 
+    late_banner = ""
+    if late_notice and late_notice.strip():
+        late_banner = (
+            f'<div class="aside-box-muted txt-sub" style="background:{BG_SUBTLE};border-left:3px solid {BORDER_STRONG};'
+            f'padding:10px 14px;margin:0 0 18px 0;font-size:13px;line-height:1.55;color:{INK_SUB};">'
+            f'{escape(late_notice.strip())}</div>'
+        )
+
     footer_links: list[str] = []
     if manage_url:
         footer_links.append(
@@ -490,6 +499,7 @@ def render_digest_html(
           </tr>
           <tr>
             <td class="content-pad" style="padding:18px 24px 26px 24px;">
+              {late_banner}
               {snapshot_section}
               {price_changes_section}
               {econ_section}

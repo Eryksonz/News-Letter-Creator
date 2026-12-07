@@ -218,6 +218,7 @@ def render_personalized_digest(
     *,
     target_read_minutes: int = 5,
     edition_date: str | None = None,
+    scheduled_time_local: str | None = None,
 ) -> dict[str, Any]:
     """Render HTML + subject + unsubscribe URL BEFORE sending so content can be stored for zero-LLM retries."""
     user = payload.get("user") or {}
@@ -245,6 +246,21 @@ def render_personalized_digest(
     date_label = now_local.strftime("%A, %B %d, %Y")
     subject = f"{newsletter_title} — {now_local.strftime('%b %d, %Y')}"
 
+    # Show a friendly beta apology note if delivering > 15 minutes after scheduled local time
+    late_notice: str | None = None
+    sched_raw = (scheduled_time_local or user.get("delivery_time_local") or "").strip()
+    if sched_raw and ":" in sched_raw:
+        try:
+            sh, sm = [int(p) for p in sched_raw.split(":", 1)]
+            delay_min = (now_local.hour * 60 + now_local.minute) - (sh * 60 + sm)
+            if delay_min > 15:
+                late_notice = (
+                    "Sorry for the late arrival today — Briefing Studio is still in beta, "
+                    "so some things are not working perfectly yet. Thanks for bearing with us."
+                )
+        except Exception:
+            pass
+
     digest = payload["digest"]
     market_data = payload.get("market_data", [])
 
@@ -260,6 +276,7 @@ def render_personalized_digest(
         manage_url=manage_url,
         unsubscribe_url=unsubscribe_url,
         embed_mode="data_uri",
+        late_notice=late_notice,
     )
 
     return {
