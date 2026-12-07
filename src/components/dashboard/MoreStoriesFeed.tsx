@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
   Bookmark,
+  ChevronDown,
   RefreshCw,
   Search,
   ThumbsDown,
@@ -53,6 +54,16 @@ export function MoreStoriesFeed({
   const [selectedTopic, setSelectedTopic] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"match" | "recent">("match");
+  const [openTakeaways, setOpenTakeaways] = useState<Set<string>>(() => new Set());
+
+  const toggleTakeaway = (storyId: string) => {
+    setOpenTakeaways((prev) => {
+      const next = new Set(prev);
+      if (next.has(storyId)) next.delete(storyId);
+      else next.add(storyId);
+      return next;
+    });
+  };
 
   const topicFilters = useMemo(() => {
     const counts = new Map<string, number>();
@@ -259,14 +270,31 @@ export function MoreStoriesFeed({
                   {story.summary}
                 </p>
 
-                {story.analysis && (
-                  <p className="pt-0.5 text-sm leading-[1.65] text-[#666666] dark:text-[#8E8E8E]">
-                    <span className="font-medium text-[#262626] dark:text-[#D4D4D4]">
-                      Takeaway:{" "}
-                    </span>
-                    {story.analysis}
-                  </p>
-                )}
+                {story.analysis && (() => {
+                  const isOpen = openTakeaways.has(story.id);
+                  return (
+                    <div className="pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleTakeaway(story.id)}
+                        aria-expanded={isOpen}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-3 py-1 text-xs font-medium text-[#525252] transition-colors hover:border-[#CFCFCF] hover:text-[#111111] dark:border-[#262626] dark:bg-[#141414] dark:text-[#A3A3A3] dark:hover:border-[#404040] dark:hover:text-[#FAFAFA]"
+                      >
+                        <span>Takeaway</span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                            isOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                      {isOpen && (
+                        <p className="animate-step-forward mt-2.5 border-l-2 border-[#E5E5E5] pl-3.5 text-sm leading-[1.68] text-[#3A3A3A] dark:border-[#2A2A2A] dark:text-[#CCCCCC]">
+                          {story.analysis}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="flex items-center gap-5 pt-1 text-xs text-[#8A8A8A] dark:text-[#737373]">
                   <button
