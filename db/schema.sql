@@ -177,8 +177,7 @@ CREATE INDEX IF NOT EXISTS idx_email_send_log_status
 CREATE TABLE IF NOT EXISTS daily_story_cards (
   id BIGSERIAL PRIMARY KEY,
   edition_date DATE NOT NULL,
-  card_type TEXT NOT NULL
-    CHECK (card_type IN ('story', 'economic_event', 'commodity_note', 'index_note', 'stock_of_day', 'other_mover', 'sports_news', 'sports_sale', 'game_recap', 'misc')),
+  card_type TEXT NOT NULL, -- scored, indexes, commodity, econ, story, sotd, mover, sports, sales, recap, misc
   card_key TEXT NOT NULL, -- e.g. article SHA256 id, commodity ticker, team name
   card_json JSONB NOT NULL,
   fact_check_passed BOOLEAN NOT NULL DEFAULT TRUE,

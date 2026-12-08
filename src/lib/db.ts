@@ -226,6 +226,9 @@ export async function ensureSchema(): Promise<void> {
       UNIQUE(edition_date, card_type, card_key)
     );
 
+    ALTER TABLE daily_story_cards
+      DROP CONSTRAINT IF EXISTS daily_story_cards_card_type_check;
+
     CREATE TABLE IF NOT EXISTS digest_cache (
       id BIGSERIAL PRIMARY KEY,
       edition_date DATE NOT NULL,
@@ -1317,10 +1320,10 @@ export async function listDueSubscribers(now = new Date()): Promise<DueSubscribe
     const targetMinutes = (th || 8) * 60 + (tm || 0);
     const currentMinutes = hour * 60 + minute;
 
-    // Due if local time >= target time and within a 180-minute catch-up window
-    // (handles brief cron hiccups or deferred cap retries on the same morning)
+    // Due if local time >= target time and within a 12-hour catch-up window
+    // (ensures upstream cron hiccups never silently drop a subscriber's day)
     const diff = currentMinutes - targetMinutes;
-    if (diff >= 0 && diff <= 180) {
+    if (diff >= 0 && diff <= 720) {
       due.push({
         subscriber: sub,
         localDate,

@@ -55,7 +55,7 @@ from story_history import record_sent_digest
 from user_profile import UserProfile, load_users
 
 NY_TZ = pytz.timezone("America/New_York")
-DELIVERY_CATCHUP_MINUTES = 180
+DELIVERY_CATCHUP_MINUTES = 720
 
 
 def _parse_now_utc(now_str: str | None) -> datetime:
@@ -116,6 +116,12 @@ def check_timezone_due_guard(
         return (
             True,
             f"Due now ({local_now.strftime('%H:%M')} >= {user.delivery_time_local} in {user.timezone}).",
+            local_date_iso,
+        )
+    if diff > DELIVERY_CATCHUP_MINUTES:
+        return (
+            False,
+            f"Past catch-up window ({local_now.strftime('%H:%M')} is {diff}m after target {user.delivery_time_local} in {user.timezone}).",
             local_date_iso,
         )
     return (

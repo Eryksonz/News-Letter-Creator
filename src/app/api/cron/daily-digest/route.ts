@@ -4,8 +4,10 @@ import { getDailyEmailQuotaStatus, listDueSubscribers } from "@/lib/db";
 function isAuthorized(req: NextRequest): boolean {
   const secret = (process.env.CRON_SECRET || "").trim();
   if (!secret) return process.env.NODE_ENV !== "production";
-  const auth = req.headers.get("authorization") || "";
-  return auth === `Bearer ${secret}`;
+  const auth = (req.headers.get("authorization") || "").trim();
+  const headerSecret = (req.headers.get("x-cron-secret") || "").trim();
+  const querySecret = (req.nextUrl.searchParams.get("secret") || "").trim();
+  return auth === `Bearer ${secret}` || headerSecret === secret || querySecret === secret;
 }
 
 /**

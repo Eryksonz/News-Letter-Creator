@@ -334,11 +334,11 @@ class LLMClient:
                 if not retryable:
                     raise RuntimeError(f"Gemini API error (code={code}): {msg[:240]}") from None
 
-                # Fail over quickly on 5xx server overload for primary Flash models (1 quick retry ~3.5s)
-                # so we try other models fast, but retry patiently (up to 3 attempts) on lite/last-resort models
-                # and on 429 RPM throttling.
+                # Fail over quickly on 5xx server overload so a transient Gemini 503 never stalls
+                # a morning dispatch for minutes (especially when GROQ_API_KEY failover is armed).
                 if code in (500, 502, 503, 504):
-                    eff_max_retries = 3 if (in_emergency_lite or "lite" in active_model) else 1
+                    has_groq = bool(os.getenv("GROQ_API_KEY", "").strip())
+                    eff_max_retries = 1 if has_groq else (2 if (in_emergency_lite or "lite" in active_model) else 1)
                 else:
                     eff_max_retries = max_retries
                 if attempts_on_current <= eff_max_retries:
